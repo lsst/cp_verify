@@ -52,7 +52,7 @@ from .calibReport import writeReport
 log = logging.getLogger(__name__)
 
 DATASET_TYPES = ["bias", "dark", "flat", "defects", "ptc", "linearizer", "cti", "bfk"]
-DPI = 80
+DPI = 100
 BAD_COLOR = "#fcd4d4"
 TURNOFF = dict(color="tab:green", linestyle="--", alpha=0.6)
 ZERO = dict(color="k", linestyle="--", alpha=0.4)
@@ -67,6 +67,13 @@ matplotlib.rcParams.update({
     "axes.formatter.use_mathtext": True,
     "axes.formatter.limits": (-3, 4),
     "axes.unicode_minus": False,
+    "font.size": 14,
+    "axes.labelsize": 16,
+    "figure.labelsize": 20,
+    "xtick.labelsize": 13,
+    "ytick.labelsize": 13,
+    "legend.fontsize": 12,
+    "lines.linewidth": 1.5,
 })
 
 # Summary statistics: label, color range (None for the 1-99 percentile
@@ -130,7 +137,10 @@ def markBad(ax, text="bad"):
 def addColorbar(fig, mappable, label, **kwargs):
     """Add a colorbar with five ticks evenly spaced in color."""
     colorbar = fig.colorbar(mappable, label=label, **kwargs)
-    colorbar.set_ticks(mappable.norm.inverse(np.linspace(0, 1, 5)))
+    ticks = mappable.norm.inverse(np.linspace(0, 1, 5))
+    colorbar.set_ticks(ticks)
+    if not isinstance(mappable.norm, LogNorm):
+        colorbar.set_ticklabels([f"{t:.3g}" for t in ticks])
     colorbar.minorticks_off()
     return colorbar
 
@@ -141,7 +151,7 @@ def histFigure(image, det, xlim, xlabel):
     The legend gives the mean and error on the mean of all finite
     pixels in each amplifier.
     """
-    fig = Figure(figsize=(11, 8), layout="constrained")
+    fig = Figure(figsize=(10, 8), layout="constrained")
     ax = fig.subplots()
     colors = matplotlib.colormaps["tab20"](np.linspace(0, 1, len(det)))
     for amp, color in zip(det, colors):
@@ -152,8 +162,9 @@ def histFigure(image, det, xlim, xlabel):
         label = rf"{amp.getName()}: {values.mean():+.2e} $\pm$ {error:.1e}"
         ax.stairs(counts, bins, color=color, label=label)
     ax.axvline(0, **ZERO)
-    ax.set(yscale="log", xlim=xlim, ylim=(0.8, 2e6), xlabel=xlabel, ylabel="Pixels")
-    ax.legend(title="Mean", fontsize=9, loc="center left", bbox_to_anchor=(1.01, 0.5))
+    ax.set(yscale="log", xlim=xlim, ylim=(0.8, 1e10), xlabel=xlabel, ylabel="Pixels")
+    ax.legend(title=r"Mean $\pm$ error", loc="upper center", ncol=2, fontsize=11,
+              framealpha=1, edgecolor="none")
     return fig
 
 
@@ -236,11 +247,11 @@ def plotPtcPanels(ptc, det, name, ylabel, ylim, data, model=None, text=None, xli
     """
     fig, axes = ampFigure(det, "Signal (adu)", ylabel)
     for amp, ax in axes.items():
-        ax.scatter(*data(ptc, amp), s=2)
+        ax.scatter(*data(ptc, amp), s=4)
         if model:
             ax.plot(*model(ptc, amp), color="tab:orange")
         if text:
-            ax.text(0.04, 0.96, text(ptc, amp), transform=ax.transAxes, va="top", fontsize=8)
+            ax.text(0.04, 0.96, text(ptc, amp), transform=ax.transAxes, va="top", fontsize=11)
         ax.axvline(ptc.ptcTurnoff[amp], **TURNOFF)
         ax.axhline(0, **ZERO)
         if amp in ptc.badAmps:
@@ -298,7 +309,7 @@ def plotPtc(ptc, det):
 def plotLinearizer(lin, det):
     fig, axes = ampFigure(det, "Input abscissa", "Input ordinate (adu)")
     for amp, ax in axes.items():
-        ax.scatter(lin.inputAbscissa[amp], lin.inputOrdinate[amp], s=2)
+        ax.scatter(lin.inputAbscissa[amp], lin.inputOrdinate[amp], s=4)
         ax.axhline(lin.linearityTurnoff[amp], **TURNOFF)
         if amp == lin.absoluteReferenceAmplifier:
             ax.text(0.96, 0.86, "reference", transform=ax.transAxes, ha="right", va="top")
@@ -307,7 +318,7 @@ def plotLinearizer(lin, det):
 
     fig, axes = ampFigure(det, "Input ordinate (adu)", "Fit residual / input ordinate")
     for amp, ax in axes.items():
-        ax.scatter(lin.inputOrdinate[amp], lin.fitResiduals[amp]/lin.inputOrdinate[amp], s=2)
+        ax.scatter(lin.inputOrdinate[amp], lin.fitResiduals[amp]/lin.inputOrdinate[amp], s=4)
         ax.axhline(0, **ZERO)
         ax.axvline(lin.linearityTurnoff[amp], **TURNOFF)
     ax.set(xlim=(0, 1.2e5), ylim=(-3e-4, 3e-4))
@@ -319,12 +330,12 @@ def plotLinearizer(lin, det):
 def plotCti(cti, det):
     fig, axes = ampFigure(det, "Signal (electron)", "Serial EPER")
     for amp, ax in axes.items():
-        ax.scatter(cti.signals[amp], cti.serialEper[amp], s=2)
+        ax.scatter(cti.signals[amp], cti.serialEper[amp], s=4)
         ax.axhline(cti.globalCti[amp], color="tab:orange", linestyle="--")
         ax.axhline(5e-6, color="tab:red", alpha=0.4)
         ax.axvline(cti.serialCtiTurnoff[amp], **TURNOFF)
         ax.text(0.04, 0.96, f"global CTI: {cti.globalCti[amp]:.2e}\nturnoff: {cti.serialCtiTurnoff[amp]:.0f}",
-                transform=ax.transAxes, va="top", fontsize=8)
+                transform=ax.transAxes, va="top", fontsize=11)
     ax.set(yscale="log", xlim=(0, 2e5), ylim=(1e-7, 1e-5))
     saveFigure(fig, "cti_serial_eper", det)
 
@@ -347,7 +358,7 @@ def plotBfk(bfk, det):
         if not bfk.valid[amp]:
             markBad(ax, "invalid")
     ax.set(ylim=(-2.5e-6, 0.25e-6))
-    ax.legend(loc="lower left", fontsize=8)
+    ax.legend(loc="lower left", fontsize=11)
     saveFigure(fig, "bfk_profile", det)
 
 
@@ -397,13 +408,18 @@ def plotDetector(detId, refs):
     return detId, stats
 
 
+def focalPlaneExtent(det, box):
+    """Return the focal plane (x0, y0, x1, y1) in mm of a pixel box."""
+    corners = det.getTransform(PIXELS, FOCAL_PLANE).applyForward(lsst.geom.Box2D(box).getCorners())
+    xs, ys = [c.getX() for c in corners], [c.getY() for c in corners]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 def ampPatches(det):
-    transform = det.getTransform(PIXELS, FOCAL_PLANE)
     patches = {}
     for amp in det:
-        corners = transform.applyForward(lsst.geom.Box2D(amp.getBBox()).getCorners())
-        xs, ys = [c.getX() for c in corners], [c.getY() for c in corners]
-        patches[amp.getName()] = Rectangle((min(xs), min(ys)), max(xs) - min(xs), max(ys) - min(ys))
+        x0, y0, x1, y1 = focalPlaneExtent(det, amp.getBBox())
+        patches[amp.getName()] = Rectangle((x0, y0), x1 - x0, y1 - y0)
     return patches
 
 
@@ -442,7 +458,7 @@ def plotSummary(name, values, detTypes):
     collection = PatchCollection(patches, cmap=cmap, norm=Normalize(vMin, vMax))
     collection.set_array(np.array(colors, dtype=float))
     fpAx.add_collection(collection)
-    addColorbar(fig, collection, label, cax=fpAx.inset_axes([1.03, 0, 0.04, 1]), extend="both")
+    addColorbar(fig, collection, label, cax=fpAx.inset_axes([1.03, 0, 0.04, 1]))
     fpAx.set(xlim=(-325, 325), ylim=(-325, 325), aspect="equal", xlabel="x (mm)", ylabel="y (mm)")
 
     bins = np.linspace(vMin, vMax, 61)
@@ -465,7 +481,7 @@ def plotSummary(name, values, detTypes):
     histAx.set(yscale="log", xlim=(vMin, vMax), xlabel=label, ylabel="Amplifiers")
     histAx.set_ylim(0.8, max(10, 2*histAx.get_ylim()[1]))
     histAx.yaxis.set_minor_formatter(NullFormatter())
-    histAx.legend(loc="upper right", fontsize=10)
+    histAx.legend(loc="upper right")
 
     path = os.path.join(outputDir, "images", "summary", f"{name}.png")
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -527,10 +543,11 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     output = os.path.expanduser(args.output)
 
+    instrument = args.collection.split("/")[0]
+    initWorker(args.repo, instrument, output)
+
     if not args.report_only:
-        refs = queryRefs(Butler(args.repo), args.collection, args.detectors)
-        instrument = args.collection.split("/")[0]
-        initWorker(args.repo, instrument, output)
+        refs = queryRefs(butler, args.collection, args.detectors)
 
         stats = defaultdict(dict)
         with Pool(args.jobs, initializer=initWorker, initargs=(args.repo, instrument, output)) as pool:
@@ -546,5 +563,6 @@ def main():
                 plotSummary(name, stats[name], detTypes)
         log.info("Made %d summary plots.", len(stats))
 
-    writeReport(output, args.collection)
+    boxes = {det.getName(): focalPlaneExtent(det, det.getBBox()) for det in camera}
+    writeReport(output, args.collection, boxes)
     log.info("Wrote report to %s/index.html", output)

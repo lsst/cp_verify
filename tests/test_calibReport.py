@@ -24,34 +24,26 @@ import tempfile
 import unittest
 
 import lsst.utils.tests
-from lsst.cp.verify.calibReport import gridPosition, writeReport
-
-CORNER_RAFTS = ["R00", "R04", "R40", "R44"]
-DET_NAMES = [f"R{r}{c}_S{i}{j}" for r in range(5) for c in range(5) if f"R{r}{c}" not in CORNER_RAFTS
-             for i in range(3) for j in range(3)] \
-    + [f"{raft}_{sensor}" for raft in CORNER_RAFTS for sensor in ["SG0", "SG1", "SW0", "SW1"]]
+from lsst.cp.verify.calibReport import writeReport
 
 
 class CalibReportTestCase(lsst.utils.tests.TestCase):
-
-    def testGridPositionsAreUnique(self):
-        positions = [gridPosition(name) for name in DET_NAMES]
-        self.assertEqual(len(DET_NAMES), 205)
-        self.assertEqual(len(set(positions)), 205)
-        self.assertTrue(all(0 <= p < 15 for position in positions for p in position))
-        self.assertEqual(gridPosition("R22_S11"), (7, 7))
-        self.assertEqual(gridPosition("R01_S00"), (0, 3))
 
     def testWriteReport(self):
         with tempfile.TemporaryDirectory() as outputDir:
             for path in ["images/summary/ptc_gain.png", "images/ptc_curve/R22_S11.png"]:
                 os.makedirs(os.path.join(outputDir, os.path.dirname(path)), exist_ok=True)
                 open(os.path.join(outputDir, path), "w").close()
-            writeReport(outputDir, "LSSTCam/calib/DM-00000")
+            boxes = {"R22_S11": (-20.0, -20.0, 20.0, 20.0), "R00_SW0": (-234.6, -212.6, -193.9, -192.6)}
+            writeReport(outputDir, "LSSTCam/calib/DM-00000", boxes)
             with open(os.path.join(outputDir, "index.html")) as f:
                 self.assertIn("images/summary/ptc_gain.png", f.read())
             with open(os.path.join(outputDir, "ptc_curve.html")) as f:
-                self.assertIn("images/ptc_curve/R22_S11.png", f.read())
+                html = f.read()
+            self.assertIn("images/ptc_curve/R22_S11.png", html)
+            self.assertIn("left: 46.92%; top: 46.92%; width: 6.15%; height: 6.15%", html)
+            self.assertNotIn("R00_SW0.png", html)
+            self.assertEqual(html.count('class="det"'), 2)
             self.assertTrue(os.path.exists(os.path.join(outputDir, "report.css")))
 
 

@@ -20,46 +20,15 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """Write static HTML pages for the calibration plots."""
 
-__all__ = ["gridPosition", "writeReport"]
+__all__ = ["writeReport"]
 
 import datetime
 import os
 import shutil
 from string import Template
 
-GRID_SIZE = 15
 TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
-
-# Raft-local (row, column) of the corner raft sensors.
-CORNER_SENSORS = {
-    "R00": {"SG0": (0, 2), "SG1": (2, 0), "SW0": (2, 2), "SW1": (1, 2)},
-    "R04": {"SG0": (2, 2), "SG1": (0, 0), "SW0": (2, 0), "SW1": (2, 1)},
-    "R40": {"SG0": (0, 0), "SG1": (2, 2), "SW0": (0, 2), "SW1": (0, 1)},
-    "R44": {"SG0": (2, 0), "SG1": (0, 2), "SW0": (0, 0), "SW1": (1, 0)},
-}
-
-
-def gridPosition(detName):
-    """Return the focal plane grid (row, column) of an LSSTCam detector.
-
-    Row 0 is the bottom of the focal plane.
-
-    Parameters
-    ----------
-    detName : `str`
-        Detector name, e.g. ``R22_S11``.
-
-    Returns
-    -------
-    position : `tuple` [`int`, `int`]
-        Row and column in the 15x15 sensor grid.
-    """
-    raft, sensor = detName.split("_")
-    if raft in CORNER_SENSORS:
-        i, j = CORNER_SENSORS[raft][sensor]
-    else:
-        i, j = int(sensor[1]), int(sensor[2])
-    return 3*int(raft[1]) + i, 3*int(raft[2]) + j
+FP_HALF_WIDTH = 325  # mm
 
 
 def label(name):
@@ -91,31 +60,35 @@ def summaryContent(summaryImages):
     return f'<div class="summary">{cards}</div>'
 
 
-def focalPlaneContent(images):
-    last = GRID_SIZE - 1
-    cells = [['<div class="cell"></div>']*GRID_SIZE for _ in range(GRID_SIZE)]
-    for detName, path in images.items():
-        row, col = gridPosition(detName)
-        origin = f"{100*col/last:.0f}% {100*(last - row)/last:.0f}%"
-        cells[row][col] = (
-            f'<div class="cell"><a href="{path}" target="_blank">'
+def focalPlaneContent(images, boxes):
+    """Place each detector at its focal plane position.
+
+    Detectors without an image are drawn as empty outlines.
+    """
+    width = 2*FP_HALF_WIDTH
+    cells = []
+    for detName, (x0, y0, x1, y1) in boxes.items():
+        left, top = 100*(x0 + FP_HALF_WIDTH)/width, 100*(FP_HALF_WIDTH - y1)/width
+        style = f"left: {left:.2f}%; top: {top:.2f}%; width: {100*(x1 - x0)/width:.2f}%; " \
+                f"height: {100*(y1 - y0)/width:.2f}%"
+        if detName not in images:
+            cells.append(f'<div class="det" style="{style}"></div>')
+            continue
+        origin = f"{left + 50*(x1 - x0)/width:.0f}% {top + 50*(y1 - y0)/width:.0f}%"
+        path = images[detName]
+        cells.append(
+            f'<div class="det" style="{style}"><a href="{path}" target="_blank">'
             f'<img src="{path}" loading="lazy" alt="{detName}" title="{detName}" '
             f'style="transform-origin: {origin}"></a><span>{detName}</span></div>'
         )
-    rafts = "\n".join(
-        '<div class="raft">'
-        + "".join(cells[3*r + i][3*c + j] for i in (2, 1, 0) for j in range(3))
-        + "</div>"
-        for r in reversed(range(5)) for c in range(5)
-    )
-    return f'<div class="focal-plane">{rafts}</div>'
+    return '<div class="focal-plane">' + "\n".join(cells) + "</div>"
 
 
 def listImages(directory):
     return sorted(f.removesuffix(".png") for f in os.listdir(directory) if f.endswith(".png"))
 
 
-def writeReport(outputDir, title):
+def writeReport(outputDir, title, boxes):
     """Write ``index.html`` and one page per detailed plot type.
 
     The pages are built from the images found in ``outputDir/images``:
@@ -127,6 +100,9 @@ def writeReport(outputDir, title):
         Directory containing the ``images`` directory.
     title : `str`
         Title shown on every page, e.g. the calibration collection.
+    boxes : `dict` [`str`, `tuple` [`float`, `float`, `float`, `float`]]
+        Focal plane extent (x0, y0, x1, y1) in mm of every detector,
+        keyed by detector name.
     """
     imageDir = os.path.join(outputDir, "images")
     plotNames = sorted(d for d in os.listdir(imageDir) if d != "summary")
@@ -148,4 +124,4 @@ def writeReport(outputDir, title):
     write("index.html", "summary", "index", summaryContent(summaryImages))
     for name in plotNames:
         images = {det: f"images/{name}/{det}.png" for det in listImages(os.path.join(imageDir, name))}
-        write(f"{name}.html", label(name), name, focalPlaneContent(images))
+        write(f"{name}.html", label(name), name, focalPlaneContent(images, boxes))
