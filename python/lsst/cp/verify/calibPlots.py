@@ -56,6 +56,9 @@ DPI = 80
 BAD_COLOR = "#fcd4d4"
 TURNOFF = dict(color="tab:green", linestyle="--", alpha=0.6)
 ZERO = dict(color="k", linestyle="--", alpha=0.4)
+# Detector edge (x, y) in pixels that cp_pipe marks as defects
+# (cpMergeDefects nPixBorderLeftRight and nPixBorderUpDown for LSSTCam).
+EDGE_BORDER = (8, 7)
 
 matplotlib.rcParams.update({
     "font.family": "serif",
@@ -72,7 +75,7 @@ SUMMARY_STATS = {
     "bias_median": ("Bias median (electron)", (-1, 1), "RdBu_r"),
     "bias_noise": ("Bias robust sigma (electron)", None, "viridis"),
     "dark_median": ("Dark median (electron/s)", None, "viridis"),
-    "defects_fraction": ("Defect pixel fraction", (0, 0.01), "viridis"),
+    "defects_percent": ("Defect pixels excluding detector edge (%)", None, "viridis"),
     "ptc_gain": ("Gain (electron/adu)", None, "viridis"),
     "ptc_gain_residual": ("Gain unadjusted / gain - 1", (-0.01, 0.01), "RdBu_r"),
     "ptc_noise": (r"$n_{00}$ (electron)", (4, 15), "viridis"),
@@ -133,16 +136,24 @@ def addColorbar(fig, mappable, label, **kwargs):
 
 
 def histFigure(image, det, xlim, xlabel):
-    """Plot per-amplifier pixel histograms on a single axis."""
-    fig = Figure(figsize=(8, 8), layout="constrained")
+    """Plot per-amplifier pixel histograms on a single axis.
+
+    The legend gives the mean and error on the mean of all finite
+    pixels in each amplifier.
+    """
+    fig = Figure(figsize=(11, 8), layout="constrained")
     ax = fig.subplots()
     colors = matplotlib.colormaps["tab20"](np.linspace(0, 1, len(det)))
     for amp, color in zip(det, colors):
-        counts, bins = np.histogram(image[amp.getBBox()].array, bins=100, range=xlim)
-        ax.stairs(counts, bins, color=color, label=amp.getName())
+        values = image[amp.getBBox()].array
+        values = values[np.isfinite(values)]
+        error = values.std()/np.sqrt(values.size)
+        counts, bins = np.histogram(values, bins=100, range=xlim)
+        label = rf"{amp.getName()}: {values.mean():+.2e} $\pm$ {error:.1e}"
+        ax.stairs(counts, bins, color=color, label=label)
     ax.axvline(0, **ZERO)
     ax.set(yscale="log", xlim=xlim, ylim=(0.8, 2e6), xlabel=xlabel, ylabel="Pixels")
-    ax.legend(ncol=2, fontsize=8, loc="upper left")
+    ax.legend(title="Mean", fontsize=9, loc="center left", bbox_to_anchor=(1.01, 0.5))
     return fig
 
 
@@ -191,28 +202,30 @@ def plotDefects(defects, det):
     fig = Figure(figsize=(8, 8), layout="constrained")
     ax = fig.subplots()
     boxes = [d.getBBox() for d in defects]
-    fractions = {}
+    detBox = det.getBBox()
+    masked = np.zeros((detBox.getHeight(), detBox.getWidth()), dtype=bool)
+    for b in boxes:
+        masked[b.getMinY():b.getMaxY() + 1, b.getMinX():b.getMaxX() + 1] = True
+    interior = np.zeros_like(masked)
+    interior[EDGE_BORDER[1]:-EDGE_BORDER[1], EDGE_BORDER[0]:-EDGE_BORDER[0]] = True
+
+    percents = {}
     for amp in det:
         box = amp.getBBox()
         ax.add_patch(Rectangle((box.getMinX(), box.getMinY()), box.getWidth(), box.getHeight(),
                                fill=False, edgecolor="gray"))
         ax.text(box.getCenterX(), box.getCenterY(), amp.getName(), ha="center", va="center", color="gray")
-        nBad = 0
-        for defectBox in boxes:
-            overlap = lsst.geom.Box2I(defectBox)
-            overlap.clip(box)
-            nBad += overlap.getArea()
-        fractions[amp.getName()] = nBad/box.getArea()
+        region = box.getSlices()
+        percents[amp.getName()] = 100*masked[region][interior[region]].mean()
     ax.add_collection(PatchCollection(
         [Rectangle((b.getMinX(), b.getMinY()), b.getWidth(), b.getHeight()) for b in boxes],
         facecolor="tab:red", edgecolor="tab:red", linewidth=0.5,
     ))
-    detBox = det.getBBox()
     ax.set(xlim=(0, detBox.getWidth()), ylim=(0, detBox.getHeight()), aspect="equal",
            xlabel="x (pixel)", ylabel="y (pixel)")
     ax.text(0.02, 1.01, f"{len(boxes)} defects", transform=ax.transAxes)
     saveFigure(fig, "defects_map", det)
-    return {"defects_fraction": fractions}
+    return {"defects_percent": percents}
 
 
 def plotPtcPanels(ptc, det, name, ylabel, ylim, data, model=None, text=None, xlim=(0, 1e5)):
