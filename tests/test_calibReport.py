@@ -34,8 +34,9 @@ class CalibReportTestCase(lsst.utils.tests.TestCase):
             for path in ["images/summary/ptc_gain.png", "images/ptc_curve/R22_S11.png"]:
                 os.makedirs(os.path.join(outputDir, os.path.dirname(path)), exist_ok=True)
                 open(os.path.join(outputDir, path), "w").close()
-            boxes = {"R22_S11": (-20.0, -20.0, 20.0, 20.0), "R00_SW0": (-234.6, -212.6, -193.9, -192.6)}
-            writeReport(outputDir, "LSSTCam/calib/DM-00000", boxes)
+            detectors = {"R22_S11": (94, "E2V", (-20.0, -20.0, 20.0, 20.0)),
+                         "R00_SW0": (191, "ITL_WF", (-234.6, -212.6, -193.9, -192.6))}
+            writeReport(outputDir, "LSSTCam/calib/DM-00000", detectors)
             with open(os.path.join(outputDir, "index.html")) as f:
                 self.assertIn("images/summary/ptc_gain.png", f.read())
             with open(os.path.join(outputDir, "ptc_curve.html")) as f:
@@ -44,6 +45,9 @@ class CalibReportTestCase(lsst.utils.tests.TestCase):
             self.assertIn("left: 46.92%; top: 46.92%; width: 6.15%; height: 6.15%", html)
             self.assertNotIn("R00_SW0.png", html)
             self.assertEqual(html.count('class="det"'), 2)
+            self.assertIn("R22-S11 (94)", html)
+            self.assertIn('class="raft e2v"', html)
+            self.assertIn('class="raft itl"', html)
             self.assertTrue(os.path.exists(os.path.join(outputDir, "report.css")))
 
 

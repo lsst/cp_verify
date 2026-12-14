@@ -563,6 +563,7 @@ def main():
                 plotSummary(name, stats[name], detTypes)
         log.info("Made %d summary plots.", len(stats))
 
-    boxes = {det.getName(): focalPlaneExtent(det, det.getBBox()) for det in camera}
-    writeReport(output, args.collection, boxes)
+    detectors = {det.getName(): (det.getId(), det.getPhysicalType(), focalPlaneExtent(det, det.getBBox()))
+                 for det in camera}
+    writeReport(output, args.collection, detectors)
     log.info("Wrote report to %s/index.html", output)
