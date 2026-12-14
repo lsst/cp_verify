@@ -21,4 +21,4 @@ collection=$1
 output=$2
 repo=${3:-/repo/main}
 
-cpv_calib_plots.py "$repo" "$collection" "$output" -j "$SLURM_CPUS_PER_TASK"
+python "$CP_VERIFY_DIR/bin.src/cpv_calib_plots.py" "$repo" "$collection" "$output" -j "$SLURM_CPUS_PER_TASK"

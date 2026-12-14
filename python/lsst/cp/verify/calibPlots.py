@@ -33,7 +33,7 @@ import argparse
 import logging
 import os
 from collections import defaultdict
-from multiprocessing import Pool
+import multiprocessing
 
 import matplotlib
 import numpy as np
@@ -550,7 +550,8 @@ def main():
         refs = queryRefs(butler, args.collection, args.detectors)
 
         stats = defaultdict(dict)
-        with Pool(args.jobs, initializer=initWorker, initargs=(args.repo, instrument, output)) as pool:
+        with multiprocessing.get_context("spawn").Pool(
+                args.jobs, initializer=initWorker, initargs=(args.repo, instrument, output)) as pool:
             results = pool.starmap(plotDetector, refs.items(), chunksize=1)
         for detId, detStats in results:
             for name, values in detStats.items():
