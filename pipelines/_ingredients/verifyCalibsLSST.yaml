@@ -1,0 +1,136 @@
+description: >-
+  cp_verify calibration verification (LSST ISR task). Writes
+  verifyCalibSummary (every calibration per amplifier), verifyCalibStats
+  (DMTN-101 and RTN-117 tests) and verifyPtcCalibrated (PTC of fully
+  calibrated flat pairs). Run each subset with its own data query:
+  summary, ptcCalibrated (PTC flat pairs) and residuals (bias and dark
+  frames) first, then stats, plots and detailedPlots.
+tasks:
+  verifyCalibSummaryDet:
+    class: lsst.cp.verify.CpVerifyCalibSummaryTask
+  verifyCalibSummary:
+    class: lsst.cp.verify.CpVerifyCalibSummaryMergeTask
+  verifyPtcCalibratedIsr:
+    class: lsst.ip.isr.IsrTaskLSST
+    config:
+      connections.ccdExposure: "raw"
+      connections.outputExposure: "verifyPtcCalibratedIsrExp"
+      connections.outputStatistics: "verifyPtcCalibratedIsrStatistics"
+      python: |
+        from lsst.cp.pipe import configureIsrTaskLSSTForCalibrations
+
+        configureIsrTaskLSSTForCalibrations(config)
+
+        config.doCrosstalk = True
+        config.crosstalk.doQuadraticCrosstalkCorrection = True
+        config.doApplyGains = True
+        config.doLinearize = True
+        config.doDeferredCharge = True
+        config.doBias = True
+        config.doDark = True
+        config.doDefect = True
+        config.doBrighterFatter = True
+        config.brighterFatterCorrectionMethod = "ASTIER23"
+        config.doFlat = False
+        config.doBinnedExposures = False
+        config.isrStats.doCtiStatistics = True
+  verifyPtcCalibratedExtractPair:
+    class: lsst.cp.pipe.ptc.PhotonTransferCurveExtractPairTask
+    config:
+      connections.inputExp: "verifyPtcCalibratedIsrExp"
+      connections.outputCovariance: "verifyPtcCalibratedPartial"
+      maximumRangeCovariancesAstier: 10
+      numEdgeSuspect: 20
+      edgeMaskLevel: "AMP"
+      useEfdPhotodiodeData: true
+      auxiliaryHeaderKeys: ["TEMP6"]
+  verifyPtcCalibratedSolve:
+    class: lsst.cp.pipe.ptc.PhotonTransferCurveSolveTask
+    config:
+      connections.inputCovariances: "verifyPtcCalibratedPartial"
+      connections.outputPtcDataset: "verifyPtcCalibrated"
+      ptcFitType: "FULLCOVARIANCE"
+      maximumRangeCovariancesAstier: 10
+      maximumRangeCovariancesAstierFullCovFit: 10
+  verifyPtcCalibratedResidualLinearizer:
+    class: lsst.cp.verify.CpvLinearitySolveTask
+    config:
+      connections.inputPtc: "verifyPtcCalibrated"
+      connections.outputLinearizer: "verifyLinearizerResidual"
+      linearityType: "Spline"
+      splineKnots: 10
+      trimmedState: false
+      usePhotodiode: true
+  verifyResidualIsr:
+    class: lsst.ip.isr.IsrTaskLSST
+    config:
+      connections.ccdExposure: "raw"
+      connections.outputExposure: "verifyResidualIsrExp"
+      connections.outputStatistics: "verifyResidualIsrStatistics"
+      python: |
+        from lsst.cp.pipe import configureIsrTaskLSSTForCalibrations
+
+        configureIsrTaskLSSTForCalibrations(config)
+
+        config.doCrosstalk = True
+        config.crosstalk.doQuadraticCrosstalkCorrection = True
+        config.doApplyGains = True
+        config.doLinearize = True
+        config.doBias = True
+        config.doDark = True
+        config.doDefect = True
+        config.doBinnedExposures = False
+  verifyResidualStats:
+    class: lsst.cp.verify.CpVerifyResidualStatsTask
+  verifyCalibStatsDet:
+    class: lsst.cp.verify.CpVerifyCalibStatsTask
+  verifyCalibStats:
+    class: lsst.cp.verify.CpVerifyCalibStatsMergeTask
+  verifyCalibFocalPlanePlot:
+    class: lsst.cp.verify.plotTasks.CpVerifyFocalPlanePlotTask
+  verifyCalibDetectorPlot:
+    class: lsst.cp.verify.plotTasks.CpVerifyDetectorPlotTask
+subsets:
+  summary:
+    subset:
+      - verifyCalibSummaryDet
+      - verifyCalibSummary
+    description: Combine every calibration into verifyCalibSummary.
+  ptcCalibrated:
+    subset:
+      - verifyPtcCalibratedIsr
+      - verifyPtcCalibratedExtractPair
+      - verifyPtcCalibratedSolve
+      - verifyPtcCalibratedResidualLinearizer
+    description: Rerun the PTC on flat pairs processed with every candidate calibration.
+  residuals:
+    subset:
+      - verifyResidualIsr
+      - verifyResidualStats
+    description: Residual statistics of bias and dark frames processed with the candidate calibrations.
+  stats:
+    subset:
+      - verifyCalibStatsDet
+      - verifyCalibStats
+    description: Apply the verification tests; tests without inputs are NOT_RUN.
+  plots:
+    subset:
+      - verifyCalibFocalPlanePlot
+    description: Focal-plane maps of the summary statistics and verification tests.
+  detailedPlots:
+    subset:
+      - verifyCalibDetectorPlot
+    description: Per-amplifier detail figures for every detector.
+contracts:
+  - verifyCalibStatsDet.connections.summary == verifyCalibSummaryDet.connections.outputTable
+  - verifyCalibStats.connections.inputTables == verifyCalibStatsDet.connections.outputTable
+  - verifyCalibSummary.connections.inputTables == verifyCalibSummaryDet.connections.outputTable
+  - verifyPtcCalibratedExtractPair.connections.inputExp == verifyPtcCalibratedIsr.connections.outputExposure
+  - verifyPtcCalibratedSolve.connections.inputCovariances == verifyPtcCalibratedExtractPair.connections.outputCovariance
+  - verifyPtcCalibratedSolve.maximumRangeCovariancesAstier == verifyPtcCalibratedExtractPair.maximumRangeCovariancesAstier
+  - verifyPtcCalibratedResidualLinearizer.connections.inputPtc == verifyPtcCalibratedSolve.connections.outputPtcDataset
+  - verifyCalibStatsDet.connections.ptcCalibrated == verifyPtcCalibratedSolve.connections.outputPtcDataset
+  - verifyCalibStatsDet.connections.ptcCalibratedStats == verifyPtcCalibratedIsr.connections.outputStatistics
+  - verifyCalibStatsDet.connections.linearizerResidual == verifyPtcCalibratedResidualLinearizer.connections.outputLinearizer
+  - verifyResidualStats.connections.exposures == verifyResidualIsr.connections.outputExposure
+  - verifyCalibStatsDet.connections.residuals == verifyResidualStats.connections.outputTable

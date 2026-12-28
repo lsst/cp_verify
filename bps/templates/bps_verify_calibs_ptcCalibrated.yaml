@@ -1,0 +1,18 @@
+pipelineYaml: "${CP_VERIFY_DIR}/pipelines/${INSTRUMENT}/verifyCalibs.yaml#ptcCalibrated"
+
+project: "${TICKET}"
+campaign: "${TICKET}"
+submitPath: "${SCRATCH}/submit/{outputRun}"
+
+clusterAlgorithm: lsst.ctrl.bps.quantum_clustering_funcs.dimension_clustering
+cluster:
+  isrExposure:
+    pipetasks: verifyPtcCalibratedIsr
+    dimensions: exposure
+
+payload:
+  payloadName: "${INSTRUMENT}_${TICKET}_verify_calibs_ptcCalibrated"
+  output: "${USER_CALIB_PREFIX}${INSTRUMENT}/calib/${TICKET}/${TAG}/verifyCalibs.${VERIFY_RERUN}"
+  butlerConfig: "${REPO}"
+  inCollection: "${USER_CALIB_PREFIX}${INSTRUMENT}/calib/${TICKET},${RAW_COLLECTION},${CALIB_COLLECTIONS}"
+  dataQuery: "${SELECTION_PTC_V}"

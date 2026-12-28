@@ -1,0 +1,4 @@
+description: cp_verify calibration verification products for LSSTCam.
+instrument: lsst.obs.lsst.LsstCam
+imports:
+  - location: resource://lsst.cp.verify/resources/pipelines/_ingredients/verifyCalibsLSST.yaml

@@ -38,6 +38,7 @@ These are the environment variables that must be used. Examples are substituted 
 * `export SELECTION_PTC_BFK_V=$SELECTION_PTC_V`: The selection of raws to verify the brighter-fatter kernel; usually will be the same as the PTC selection.
 * `export SELECTION_FLAT_g_V="instrument='LSSTComCam' and selection_string": The selection of raws to verify the g-band flat. See below for additional info.
 * `export SELECTION_ILLUMINATION_CORRECTION_V="instrument='LSSTComCam' and selection_string": The selection of raws to generate illumination correction verification. Often the same as cp_pipe inputs.
+* `export SELECTION_RESIDUAL_V="instrument='LSSTCam' and selection_string"`: The bias and dark raws used for the `verifyCalibs` residual tests (a few of each per detector is enough).
 
 Checking Environment Variables
 ------------------------------
@@ -64,3 +65,20 @@ Due to limitations in BPS environment variable expansion, we have one template
 file for each band. There are template files for each of ugrizy. Note that it is
 **strongly** recommended that the relevant physical filter be used in the
 `selection_string` constraint on each flat selection.
+
+Calibration Verification Products (verifyCalibs)
+------------------------------------------------
+
+The `bps_verify_calibs_*.yaml` templates run the subsets of
+`pipelines/LSSTCam/verifyCalibs.yaml` into one output collection,
+`.../verifyCalibs.${VERIFY_RERUN}`. Submit them in this order:
+
+1. `bps_verify_calibs_summary.yaml`: `verifyCalibSummary`.
+2. `bps_verify_calibs_ptcCalibrated.yaml`: `verifyPtcCalibrated` from the
+   PTC flat pairs.
+3. `bps_verify_calibs_residuals.yaml`: bias and dark residual statistics.
+4. `bps_verify_calibs_stats.yaml`: `verifyCalibStats` and the figures.
+
+Steps 2 and 3 are optional; tests whose inputs are missing are reported as
+`NOT_RUN`. The intermediate ISR images (`verifyPtcCalibratedIsrExp`,
+`verifyResidualIsrExp`) can be removed once step 4 has run.
