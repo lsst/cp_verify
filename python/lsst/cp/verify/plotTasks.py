@@ -33,6 +33,7 @@ import lsst.pex.config as pexConfig
 import lsst.pipe.base as pipeBase
 import lsst.pipe.base.connectionTypes as cT
 
+from .calibSummary import KEEP_META
 from .plots import DETAIL_PLOTS, FOCAL_PLANE_STATS, detailFigure, focalPlaneFigure
 
 
@@ -147,6 +148,7 @@ class CpVerifyDetectorPlotConnections(pipeBase.PipelineTaskConnections,
         doc="Per-amplifier calibration summary of this detector.",
         storageClass="ArrowAstropy",
         dimensions=("instrument", "detector"),
+        deferLoad=True,
     )
     camera = cT.PrerequisiteInput(
         name="camera",
@@ -185,7 +187,8 @@ class CpVerifyDetectorPlotTask(pipeBase.PipelineTask):
     def runQuantum(self, butlerQC, inputRefs, outputRefs):
         inputs = butlerQC.get(inputRefs)
         detectorId = inputRefs.summary.dataId["detector"]
-        figures = self.run(inputs["summary"], inputs["camera"][detectorId]).figures
+        summary = inputs["summary"].get(parameters=KEEP_META)
+        figures = self.run(summary, inputs["camera"][detectorId]).figures
         for name, fig in figures.items():
             butlerQC.put(fig, getattr(outputRefs, name))
 

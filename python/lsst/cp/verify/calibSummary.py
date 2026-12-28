@@ -25,6 +25,7 @@ __all__ = [
     "CpVerifyCalibSummaryTask",
     "CpVerifyCalibSummaryMergeConfig",
     "CpVerifyCalibSummaryMergeTask",
+    "KEEP_META",
     "stackTables",
 ]
 
@@ -40,6 +41,9 @@ from .summarize import (summarizeCrosstalk, summarizeCti, summarizeDefects, summ
 
 SCHEMA_VERSION = 1
 BANDS = "ugrizy"
+# Read parameters that keep the table metadata, which the butler strips
+# from ArrowAstropy datasets by default.
+KEEP_META = {"strip_astropy_meta_yaml": False}
 
 
 def _calib(name, storageClass, doc, dimensions=("instrument", "detector"), **kwargs):
@@ -260,6 +264,7 @@ class CpVerifyCalibSummaryMergeConnections(pipeBase.PipelineTaskConnections,
         storageClass="ArrowAstropy",
         dimensions=("instrument", "detector"),
         multiple=True,
+        deferLoad=True,
     )
     outputTable = cT.Output(
         name="verifyCalibSummary",
@@ -284,6 +289,11 @@ class CpVerifyCalibSummaryMergeTask(pipeBase.PipelineTask):
 
     ConfigClass = CpVerifyCalibSummaryMergeConfig
     _DefaultName = "cpVerifyCalibSummaryMerge"
+
+    def runQuantum(self, butlerQC, inputRefs, outputRefs):
+        handles = butlerQC.get(inputRefs.inputTables)
+        outputs = self.run([handle.get(parameters=KEEP_META) for handle in handles])
+        butlerQC.put(outputs, outputRefs)
 
     def run(self, inputTables):
         """Stack the per-detector summaries.
