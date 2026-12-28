@@ -27,12 +27,17 @@ from astropy.table import Table
 import lsst.afw.image as afwImage
 import lsst.geom as geom
 import lsst.utils.tests
-from lsst.afw.cameraGeom.testUtils import DetectorWrapper
 from lsst.ip.isr import CrosstalkCalib, Defects, PhotonTransferCurveDataset
 from lsst.pipe.base import InMemoryDatasetHandle
 
 from lsst.cp.verify import CpVerifyCalibSummaryMergeTask, CpVerifyCalibSummaryTask, stackTables
 from lsst.cp.verify.summarize import COV_LAGS, noiseAdded, summarizeDefects, summarizeImage, summarizePtc
+
+try:
+    from lsst.obs.lsst import LsstCam
+    has_obs_lsst = True
+except ImportError:
+    has_obs_lsst = False
 
 N_PAIRS = 7
 SIDE = 3
@@ -73,10 +78,11 @@ def makeImage(detector, kind, sigma, seed=1):
     return exposure
 
 
+@unittest.skipIf(not has_obs_lsst, reason="Needs the LSSTCam amplifier layout from obs_lsst")
 class CalibSummaryTestCase(lsst.utils.tests.TestCase):
 
     def setUp(self):
-        self.detector = DetectorWrapper(numAmps=4).detector
+        self.detector = LsstCam.getCamera()[94]
         self.amps = [amp.getName() for amp in self.detector]
 
     def testSummarizePtc(self):
@@ -131,7 +137,7 @@ class CalibSummaryTestCase(lsst.utils.tests.TestCase):
         other.meta["provenance"] = {"ptc": {"run": "run2", "id": "b"}}
         table.meta["provenance"] = {"ptc": {"run": "run1", "id": "a"}}
         merged = CpVerifyCalibSummaryMergeTask().run([other, table]).outputTable
-        self.assertEqual(list(np.unique(merged["detector"])), [self.detector.getId(), 2])
+        self.assertEqual(list(np.unique(merged["detector"])), sorted([self.detector.getId(), 2]))
         self.assertTrue(np.isnan(merged["bias_median"][merged["detector"] == 2]).all())
         self.assertEqual(merged.meta["ids"]["ptc"], {self.detector.getId(): "a", 2: "b"})
 

@@ -156,7 +156,10 @@ class VerifyPipelinesTestCase(lsst.utils.tests.TestCase):
                     "verifyIlluminationCorrection.yaml",
                 ]):
             self._check_pipeline(lsstcam_uri.join(pipeline))
-        self._check_pipeline(lsstcam_uri.join("verifyCalibs.yaml"))
+
+    @unittest.skipIf(not has_obs_lsst, reason="Cannot test LSSTCam pipelines without obs_lsst")
+    def test_lsstcam_verify_calibs(self):
+        self._check_pipeline(PIPELINE_URI.join("LSSTCam/verifyCalibs.yaml"))
 
     @unittest.skipIf(not has_obs_lsst, reason="Cannot test LSSTCam-imSim pipelines without obs_lsst")
     def test_lsstcam_imsim_pipelines(self):
