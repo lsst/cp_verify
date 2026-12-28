@@ -156,7 +156,7 @@ ptcCalibrated_gainPair:
   id: P1
   calib: ptcCalibrated
   level: amp
-  description: Worst per-pair gain of the calibrated PTC / candidate PTC gain - 1, below turnoff.
+  description: Worst per-pair gain of the calibrated PTC (flats in electron) - 1, below turnoff.
   requirement: {absMax: 0.05}
   source: RTN-117 tab:verification_tests (supersedes DMTN-101 6.1)
   input: calibratedPtc
@@ -164,7 +164,7 @@ ptcCalibrated_gain:
   id: P2
   calib: ptcCalibrated
   level: amp
-  description: Calibrated PTC gain / candidate PTC gain - 1.
+  description: Calibrated PTC gain (flats in electron) - 1.
   requirement: {absMax: 0.05}
   source: RTN-117 verification text (replaces DMTN-101 16.1)
   input: calibratedPtc

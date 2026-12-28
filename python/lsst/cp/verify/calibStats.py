@@ -86,21 +86,19 @@ def summaryValues(row):
     return values
 
 
-def calibratedPtcValues(ptc, row, fluxLevel, inElectrons=True):
+def calibratedPtcValues(ptc, row, fluxLevel):
     """Return the tests measured from the calibrated PTC of one amp.
 
     Parameters
     ----------
     ptc : `lsst.ip.isr.PhotonTransferCurveDataset`
-        Calibrated PTC.
+        Calibrated PTC, measured on flats in electron, so its gains
+        should be 1.
     row : `astropy.table.Row`
         Summary row of the same amplifier (candidate PTC).
     fluxLevel : `float`
         Signal (electron) at which the flat noise is compared with
         shot and read noise.
-    inElectrons : `bool`, optional
-        Whether the calibrated flats were converted to electron, in
-        which case the calibrated gains should be 1.
 
     Returns
     -------
@@ -108,20 +106,19 @@ def calibratedPtcValues(ptc, row, fluxLevel, inElectrons=True):
         Values keyed by test name.
     """
     amp = row["amplifier"]
-    gain = 1.0 if inElectrons else row["ptc_gain"]
     noise = row["ptc_noise"]
     mask = np.asarray(ptc.expIdMask[amp], dtype=bool)
     means = np.asarray(ptc.rawMeans[amp])[mask]
-    gainRatio = np.asarray(ptc.gainList[amp])[mask]/gain - 1
+    gainRatio = np.asarray(ptc.gainList[amp])[mask] - 1
     covariances = np.asarray(ptc.covariances[amp])[mask]
 
     values = {
-        "ptcCalibrated_gain": ptc.gain[amp]/gain - 1,
+        "ptcCalibrated_gain": ptc.gain[amp] - 1,
         "ptcCalibrated_noise": ptc.noise[amp]/noise - 1,
     }
     if len(means):
-        expected = means/gain + (noise/gain)**2
-        closest = np.argmin(np.abs(means*gain - fluxLevel))
+        expected = means + noise**2
+        closest = np.argmin(np.abs(means - fluxLevel))
         slopes = [np.polyfit(means, covariances[:, i, j]/means, 1)[0] for i, j in [(0, 1), (1, 0)]]
         values |= {
             "ptcCalibrated_gainPair": gainRatio[np.nanargmax(np.abs(gainRatio))],
@@ -166,8 +163,8 @@ def eperValues(isrStatistics, detector, turnoffs):
     detector : `lsst.afw.cameraGeom.Detector`
         Detector geometry.
     turnoffs : `dict` [`str`, `float`]
-        Candidate PTC turnoff per amplifier, in the units of the
-        statistics; brighter exposures are ignored.
+        Candidate PTC turnoff (electron) per amplifier; brighter
+        exposures are ignored.
 
     Returns
     -------
@@ -290,11 +287,6 @@ class CpVerifyCalibStatsConnections(pipeBase.PipelineTaskConnections,
 
 class CpVerifyCalibStatsConfig(pipeBase.PipelineTaskConfig,
                                pipelineConnections=CpVerifyCalibStatsConnections):
-    ptcCalibratedInElectrons = pexConfig.Field(
-        dtype=bool,
-        doc="Were the calibrated flat pairs converted to electron (gains applied)?",
-        default=True,
-    )
     flatNoiseLevel = pexConfig.Field(
         dtype=float,
         doc="Signal (electron) at which calibrated flat noise is compared with the expectation.",
@@ -348,14 +340,13 @@ class CpVerifyCalibStatsTask(pipeBase.PipelineTask):
         values = {row["amplifier"]: summaryValues(row) for row in summary}
         if hasPtc and ptcCalibrated is not None:
             for row in summary:
-                values[row["amplifier"]] |= calibratedPtcValues(
-                    ptcCalibrated, row, self.config.flatNoiseLevel, self.config.ptcCalibratedInElectrons)
+                values[row["amplifier"]] |= calibratedPtcValues(ptcCalibrated, row,
+                                                                self.config.flatNoiseLevel)
         if linearizerResidual is not None:
             for amp in values:
                 values[amp]["linearizer_residual"] = residualNonlinearity(linearizerResidual, amp)
         if hasPtc and ptcCalibratedStats:
-            scale = summary["ptc_gain"] if self.config.ptcCalibratedInElectrons else 1.0
-            turnoffs = dict(zip(summary["amplifier"], summary["ptc_turnoff"]*scale))
+            turnoffs = dict(zip(summary["amplifier"], summary["ptc_turnoff"]*summary["ptc_gain"]))
             for amp, eper in eperValues(ptcCalibratedStats, detector, turnoffs).items():
                 values[amp]["cti_serialEper"] = eper
         if hasPtc and residuals is not None:

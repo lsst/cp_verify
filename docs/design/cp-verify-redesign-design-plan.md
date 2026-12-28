@@ -13,7 +13,7 @@ First pass on `u/abrought/verify-calibs`, covering Steps 1–8 and most of Step 
 
 - `residuals` runs a standard `verifyResidualIsr` step and writes `verifyResidualIsrExp` to be pruned afterwards. The in-memory ISR variant is a follow-up.
 - F1–F3 (flat residuals) and DF1 (calibrated-flat median) are in the thresholds file but not measured yet, so they are `NOT_RUN`.
-- The calibrated PTC is processed in electron, because the electrostatic BF correction needs it. `CpVerifyCalibStatsConfig.ptcCalibratedInElectrons` makes P1 and P2 compare gains with 1.
+- The calibrated PTC is processed in electron, because the electrostatic BF correction needs it, so P1 and P2 compare its gains with 1 rather than with the candidate gain.
 - The bias-vs-dark 2D histogram is not ported.
 - The prototype `calibPlots.py`, `cpv_calib_plots.py` and `slurm/cpv_calib_plots.sh` are still on the branch and can be removed.
 
