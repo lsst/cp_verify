@@ -1,0 +1,130 @@
+# This file is part of cp_verify.
+#
+# Developed for the LSST Data Management System.
+# This product includes software developed by the LSST Project
+# (http://www.lsst.org).
+# See the COPYRIGHT file at the top-level directory of this distribution
+# for details of code ownership.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+"""Write the HTML report of one or more verifyCalibs runs.
+
+The first collection is the reference: its plots are copied from the
+butler and its verification table heads the report. Every further
+collection adds difference maps and a list of changed test statuses;
+three or more add trend plots.
+"""
+
+__all__ = ["main"]
+
+import argparse
+import html
+import logging
+import os
+import re
+
+from lsst.daf.butler import Butler, DatasetNotFoundError
+from lsst.resources import ResourcePath
+
+from .calibReport import writeReport
+from .compare import comparisonFigure, statsTableHtml, statusChanges, trendFigure
+from .plots import FOCAL_PLANE_STATS, focalPlaneExtent
+
+log = logging.getLogger(__name__)
+PLOT_TYPES = re.compile(r"verifyCalib(FocalPlane|Detail)_(.+)")
+
+
+def copyPlots(butler, collection, camera, outputDir):
+    """Copy every verifyCalibs figure of a collection into the report.
+
+    Focal-plane figures go to ``images/summary/{name}.png`` and detail
+    figures to ``images/{name}/{detectorName}.png``.
+    """
+    for datasetType in butler.registry.queryDatasetTypes(PLOT_TYPES):
+        kind, name = PLOT_TYPES.fullmatch(datasetType.name).groups()
+        refs = butler.query_datasets(datasetType, collections=collection, find_first=True,
+                                     explain=False, limit=None)
+        for ref in refs:
+            if kind == "FocalPlane":
+                path = os.path.join(outputDir, "images", "summary", f"{name}.png")
+            else:
+                detectorName = camera[ref.dataId["detector"]].getName()
+                path = os.path.join(outputDir, "images", name, f"{detectorName}.png")
+            ResourcePath(path).transfer_from(butler.getURI(ref), transfer="copy", overwrite=True)
+        log.info("Copied %d %s figures.", len(refs), name)
+
+
+def getOptional(butler, datasetType, instrument, collection):
+    try:
+        return butler.get(datasetType, instrument=instrument, collections=collection)
+    except DatasetNotFoundError:
+        return None
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Write the HTML report of verifyCalibs runs.")
+    parser.add_argument("repo", help="Butler repository.")
+    parser.add_argument("output", help="Output directory, e.g. ~/public_html/DM-12345.")
+    parser.add_argument("collections", nargs="+",
+                        help="LABEL=COLLECTION pairs (or bare collections); the first is the reference.")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+    runs = [c.split("=", 1) if "=" in c else (c, c) for c in args.collections]
+    output = os.path.expanduser(args.output)
+    summaryDir = os.path.join(output, "images", "summary")
+    os.makedirs(summaryDir, exist_ok=True)
+
+    butler = Butler(args.repo)
+    labelA, collectionA = runs[0]
+    instrument = collectionA.split("/")[0]
+    camera = butler.get("camera", instrument=instrument, collections=f"{instrument}/calib/unbounded")
+    summaryA = butler.get("verifyCalibSummary", instrument=instrument, collections=collectionA)
+    statsA = getOptional(butler, "verifyCalibStats", instrument, collectionA)
+    copyPlots(butler, collectionA, camera, output)
+
+    preamble = statsTableHtml(statsA) if statsA is not None else ""
+    summaries = [summaryA]
+    for labelB, collectionB in runs[1:]:
+        summaryB = butler.get("verifyCalibSummary", instrument=instrument, collections=collectionB)
+        summaries.append(summaryB)
+        tag = re.sub(r"\W", "_", labelB)
+        for name in FOCAL_PLANE_STATS:
+            try:
+                fig = comparisonFigure(camera, summaryA, summaryB, name, labelA, labelB)
+            except KeyError:
+                continue
+            fig.savefig(os.path.join(summaryDir, f"{name}_minus_{tag}.png"), dpi=100, bbox_inches="tight")
+        statsB = getOptional(butler, "verifyCalibStats", instrument, collectionB)
+        if statsA is not None and statsB is not None:
+            changes = statusChanges(statsA, statsB)
+            rows = "".join(f"<tr><td>{html.escape(r['test'])}</td><td>{r['detector']}</td>"
+                           f"<td>{r['amplifier']}</td><td>{r['status_A']}</td><td>{r['status_B']}</td></tr>"
+                           for r in changes)
+            preamble += (f"<h3>Status changes, {html.escape(labelA)} to {html.escape(labelB)}</h3>"
+                         f"<table class=\"stats\"><tr><th>Test</th><th>Detector</th><th>Amplifier</th>"
+                         f"<th>{html.escape(labelA)}</th><th>{html.escape(labelB)}</th></tr>{rows}</table>")
+
+    if len(runs) > 2:
+        for name in FOCAL_PLANE_STATS:
+            try:
+                fig = trendFigure(summaries, [label for label, _ in runs], name)
+            except KeyError:
+                continue
+            fig.savefig(os.path.join(summaryDir, f"{name}_trend.png"), dpi=100, bbox_inches="tight")
+
+    detectors = {det.getName(): (det.getId(), det.getPhysicalType(), focalPlaneExtent(det, det.getBBox()))
+                 for det in camera}
+    writeReport(output, collectionA, detectors, preamble)
+    log.info("Wrote report to %s/index.html", output)

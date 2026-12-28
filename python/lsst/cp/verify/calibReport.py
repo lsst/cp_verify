@@ -112,7 +112,7 @@ def listImages(directory):
     return sorted(f.removesuffix(".png") for f in os.listdir(directory) if f.endswith(".png"))
 
 
-def writeReport(outputDir, title, detectors):
+def writeReport(outputDir, title, detectors, preamble=""):
     """Write ``index.html`` and one page per detailed plot type.
 
     The pages are built from the images found in ``outputDir/images``:
@@ -127,6 +127,8 @@ def writeReport(outputDir, title, detectors):
     detectors : `dict` [`str`, `tuple`]
         Detector id, physical type and focal plane extent
         (x0, y0, x1, y1) in mm, keyed by detector name.
+    preamble : `str`, optional
+        HTML placed above the summary figures on ``index.html``.
     """
     imageDir = os.path.join(outputDir, "images")
     plotNames = sorted(d for d in os.listdir(imageDir) if d != "summary")
@@ -145,7 +147,7 @@ def writeReport(outputDir, title, detectors):
         with open(os.path.join(outputDir, fileName), "w") as f:
             f.write(html)
 
-    write("index.html", "summary", "index", summaryContent(summaryImages))
+    write("index.html", "summary", "index", preamble + summaryContent(summaryImages))
     for name in plotNames:
         images = {det: f"images/{name}/{det}.png" for det in listImages(os.path.join(imageDir, name))}
         write(f"{name}.html", label(name), name, focalPlaneContent(images, detectors))

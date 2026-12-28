@@ -215,3 +215,22 @@ main h2 {
     border-radius: 3px;
     vertical-align: -1px;
 }
+
+.stats {
+    border-collapse: collapse;
+    margin-bottom: 2rem;
+}
+
+.stats th, .stats td {
+    border-bottom: 1px solid #ddd;
+    padding: 0.3rem 0.6rem;
+    text-align: left;
+}
+
+.stats .fail td {
+    background: #fcd4d4;
+}
+
+.stats .not_run td {
+    color: #999;
+}
