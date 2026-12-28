@@ -1,0 +1,272 @@
+# Calibration verification tests used to build verifyCalibStats.
+#
+# Each entry is keyed by the test name used in the table and has:
+#   id: short identifier used in the design plan and docs.
+#   calib: calibration the test belongs to.
+#   level: amp, detector or focalPlane.
+#   description: what the value is.
+#   requirement: {min | max | absMax: threshold}; omit for informational
+#     tests.
+#   source: document the requirement comes from.
+#   input: summary (verifyCalibSummary), calibratedPtc (ptcCalibrated
+#     subset), residuals (residuals subset) or none (not automated).
+#
+# Tolerances marked "placeholder" stand in for requirements that the
+# documents only give as "consistent with"; they still need to be pinned.
+
+bias_mean:
+  id: B1
+  calib: bias
+  level: amp
+  description: Bias-corrected bias clipped mean divided by its clipped stdev.
+  requirement: {absMax: 1.0}
+  source: DMTN-101 4.2; RTN-117 tab:verification_tests
+  input: residuals
+bias_noise:
+  id: B2
+  calib: bias
+  level: amp
+  description: (clipped stdev - PTC read noise) / PTC read noise.
+  requirement: {max: 0.05}
+  source: DMTN-101 4.3; RTN-117 tab:verification_tests
+  input: residuals
+bias_crNoise:
+  id: B3
+  calib: bias
+  level: amp
+  description: Stdev after cosmic-ray rejection / clipped stdev - 1.
+  requirement: {absMax: 0.05}
+  source: DMTN-101 4.4; RTN-117 tab:verification_tests
+  input: residuals
+bias_noiseAdded:
+  id: B4
+  calib: bias
+  level: amp
+  description: Fractional noise increase of an image from bias subtraction.
+  requirement: {max: 0.025}
+  source: RTN-117 tab:verification_tests
+  input: summary
+bias_overscanNoise:
+  id: B5
+  calib: bias
+  level: amp
+  description: (overscan read noise - PTC read noise) / PTC read noise.
+  source: cp_verify READ_NOISE_CONSISTENT (informational)
+  input: residuals
+
+dark_mean:
+  id: D1
+  calib: dark
+  level: amp
+  description: Bias- and dark-corrected dark clipped mean / clipped stdev.
+  requirement: {absMax: 1.0}
+  source: DMTN-101 5.2; RTN-117 tab:verification_tests
+  input: residuals
+dark_noise:
+  id: D2
+  calib: dark
+  level: amp
+  description: (clipped stdev - PTC read noise) / PTC read noise.
+  requirement: {max: 0.05}
+  source: DMTN-101 5.3; RTN-117 tab:verification_tests
+  input: residuals
+dark_crNoise:
+  id: D3
+  calib: dark
+  level: amp
+  description: Stdev after cosmic-ray rejection / clipped stdev - 1.
+  requirement: {absMax: 0.05}
+  source: DMTN-101 5.4; RTN-117 tab:verification_tests
+  input: residuals
+dark_noiseAdded:
+  id: D4
+  calib: dark
+  level: amp
+  description: Fractional noise increase of an image from dark subtraction.
+  requirement: {max: 0.025}
+  source: RTN-117 tab:verification_tests
+  input: summary
+dark_evenOddMean:
+  id: D5
+  calib: dark
+  level: amp
+  description: Mean of even-minus-odd half darks / its stdev.
+  requirement: {absMax: 1.0}  # placeholder
+  source: RTN-117 tab:verification_tests
+  input: residuals
+dark_evenOddNoise:
+  id: D6
+  calib: dark
+  level: amp
+  description: Stdev of even-minus-odd half darks / expected - 1.
+  requirement: {absMax: 0.05}  # placeholder
+  source: RTN-117 tab:verification_tests
+  input: residuals
+
+flat_poisson:
+  id: F1
+  calib: flat
+  level: amp
+  description: Flat-corrected flat stdev / sqrt(mean).
+  requirement: {max: 1.0}
+  source: DMTN-101 10.X
+  input: residuals
+flat_intraChip:
+  id: F2
+  calib: flat
+  level: detector
+  description: Scatter / mean of amplifier means on a flat-corrected flat.
+  requirement: {max: 0.05}
+  source: DMTN-101 10.Y
+  input: residuals
+flat_interChip:
+  id: F3
+  calib: flat
+  level: focalPlane
+  description: Scatter / mean of detector means on flat-corrected flats.
+  requirement: {max: 0.05}
+  source: DMTN-101 10.Z
+  input: residuals
+
+defects_flatMedian:
+  id: DF1
+  calib: defects
+  level: amp
+  description: Calibrated flat median, defects masked, minus 1.
+  requirement: {absMax: 0.01}  # placeholder
+  source: RTN-117 tab:verification_tests
+  input: calibratedPtc
+defects_flatNoise:
+  id: DF2
+  calib: defects
+  level: amp
+  description: Calibrated flat stdev / expected shot and read noise - 1 at ~10,000 electron.
+  requirement: {absMax: 0.05}  # placeholder
+  source: RTN-117 tab:verification_tests
+  input: calibratedPtc
+defects_frac:
+  id: DF3
+  calib: defects
+  level: amp
+  description: Fraction of the amplifier covered by defects.
+  source: informational
+  input: summary
+
+ptcCalibrated_gainPair:
+  id: P1
+  calib: ptcCalibrated
+  level: amp
+  description: Worst per-pair gain of the calibrated PTC / candidate PTC gain - 1, below turnoff.
+  requirement: {absMax: 0.05}
+  source: RTN-117 tab:verification_tests (supersedes DMTN-101 6.1)
+  input: calibratedPtc
+ptcCalibrated_gain:
+  id: P2
+  calib: ptcCalibrated
+  level: amp
+  description: Calibrated PTC gain / candidate PTC gain - 1.
+  requirement: {absMax: 0.05}
+  source: RTN-117 verification text (replaces DMTN-101 16.1)
+  input: calibratedPtc
+ptcCalibrated_noise:
+  id: P3
+  calib: ptcCalibrated
+  level: amp
+  description: Calibrated PTC read noise / candidate PTC read noise - 1.
+  requirement: {absMax: 0.05}
+  source: RTN-117 verification text (replaces DMTN-101 16.2, 6.2)
+  input: calibratedPtc
+ptc_turnoff:
+  id: P4
+  calib: ptc
+  level: amp
+  description: PTC turnoff in electron.
+  requirement: {min: 90000.0}
+  source: DMTN-101 16.3; RTN-117 tab:verification_tests
+  input: summary
+ptc_a00:
+  id: P5
+  calib: ptc
+  level: amp
+  description: (a00 - detector-type mean) / detector-type stdev.
+  requirement: {absMax: 5.0}
+  source: RTN-117 tab:verification_tests (replaces DMTN-101 16.4)
+  input: summary
+ptc_noiseIndependence:
+  id: P6
+  calib: ptc
+  level: amp
+  description: Scatter of the per-pair read noise (adu), as in CpVerifyPtcTask.
+  requirement: {max: 1.25}
+  source: cp_verify NOISE_SIGNAL_INDEPENDENCE
+  input: summary
+
+linearizer_residual:
+  id: L1
+  calib: linearizer
+  level: amp
+  description: Worst |residual / signal| of a linearizer refit to calibrated flats, below turnoff.
+  requirement: {max: 0.001}
+  source: RTN-117 tab:verification_tests
+  input: calibratedPtc
+linearizer_fitResidual:
+  id: L2
+  calib: linearizer
+  level: amp
+  description: Worst |fit residual / signal| of the candidate linearizer, below turnoff.
+  source: informational
+  input: summary
+
+cti_serialEper:
+  id: CT1
+  calib: cti
+  level: amp
+  description: Worst serial EPER of the calibrated flats, below the PTC turnoff.
+  requirement: {max: 5.0e-6}
+  source: RTN-117 tab:verification_tests
+  input: calibratedPtc
+cti_global:
+  id: CT2
+  calib: cti
+  level: amp
+  description: Global serial CTI of the candidate deferred charge calibration.
+  requirement: {max: 5.0e-6}
+  source: RTN-117 tab:verification_tests
+  input: summary
+
+bf_covarianceSlope:
+  id: BF2
+  calib: electroBfDistortionMatrix
+  level: amp
+  description: Worst slope of C01/mu and C10/mu with mu (1/adu) in the calibrated PTC.
+  source: proposed, not in DMTN-101 or RTN-117 (informational)
+  input: calibratedPtc
+
+inputs_visual:
+  id: V1
+  calib: all
+  level: focalPlane
+  description: Visual inspection of every input frame.
+  source: RTN-117 tab:verification_tests
+  input: none
+bf_sizeMagnitude:
+  id: BF1
+  calib: electroBfDistortionMatrix
+  level: focalPlane
+  description: Fractional PSF size change with stellar flux on sky.
+  source: RTN-117 tab:verification_tests; LPM-17
+  input: none
+crosstalk_ghosts:
+  id: X1
+  calib: crosstalk
+  level: amp
+  description: Residual signal at crosstalk ghost locations on sky.
+  source: RTN-117 tab:verification_tests
+  input: none
+crosstalk_remeasured:
+  id: X2
+  calib: crosstalk
+  level: detector
+  description: Significant coefficients re-measured on corrected data.
+  source: cp_verify NO_SIGNIFICANT_DETECTION
+  input: none

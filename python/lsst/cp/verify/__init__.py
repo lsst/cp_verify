@@ -19,8 +19,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from .calibStats import *
 from .calibSummary import *
 from .mergeResults import *
+from .residualStats import *
 from .verifyBfk import *
 from .verifyBias import *
 from .verifyCalib import *
