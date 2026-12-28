@@ -1,4 +1,4 @@
-"""Scale the 2-detector prototype to a full LSSTCam focal plane and measure sizes."""
+"""Scale the 2-detector prototype to a full focal plane and measure sizes."""
 import io
 import json
 import sys
@@ -7,7 +7,6 @@ import warnings
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
-from astropy.io import fits
 from astropy.table import Table
 
 warnings.simplefilter("ignore")
@@ -23,7 +22,7 @@ def parquetBytes(arrowTable, compression="snappy"):
 
 
 def jitter(values):
-    """Sample real per-amp values and perturb them so compression stays realistic."""
+    """Resample real per-amp values with jitter so compression is realistic."""
     idx = rng.integers(0, len(values), N_DET*N_AMP)
     out = np.asarray(values)[idx]
     if out.dtype.kind == "f":
@@ -40,7 +39,7 @@ meta = json.load(open(f"{WORK}/summary_2det_meta.json"))
 dets = np.repeat(np.arange(N_DET), N_AMP)
 amps = np.tile(list(real["amplifier"][:N_AMP]), N_DET)
 
-# V1: normalized wide amp table (keys + stats), provenance/detector info in meta.
+# V1: wide amp table (keys + stats), provenance and detector info in meta.
 cols = {"detector": dets.astype(np.int16), "amplifier": amps}
 for name in real.colnames[2:]:
     cols[name] = jitter(real[name])
@@ -70,7 +69,7 @@ long = pa.table({
     "value": np.concatenate([np.asarray(cols[c], dtype=float)[:, None] for c in numeric], axis=1).ravel(),
 })
 
-# V3: V1 plus compact float32 curves per amp (PTC, linearizer residual, serial EPER).
+# V3: V1 plus float32 curves per amp (PTC, linearizer residual, EPER).
 files = json.load(open(f"{WORK}/files.json"))
 P = {(f["type"], f["filt"]): f"{REPO}/{f['path']}" for f in files if f["det"] == 94}
 ptc = Table.read(P[("ptc", None)], hdu=1)
@@ -90,8 +89,10 @@ curves = {
 v3cols = dict(cols)
 for name, arrays in curves.items():
     idx = rng.integers(0, len(arrays), N_DET*N_AMP)
-    v3cols[name] = pa.array([a if a.dtype == bool else a*(1 + 1e-3*rng.standard_normal(a.size)).astype(np.float32)
-                             for a in (arrays[i] for i in idx)])
+    sampled = [arrays[i] for i in idx]
+    v3cols[name] = pa.array([a if a.dtype == bool
+                             else (a*(1 + 1e-3*rng.standard_normal(a.size))).astype(np.float32)
+                             for a in sampled])
 v3 = pa.table(v3cols)
 
 # V0: everything, from the datastore file sizes.
@@ -110,22 +111,32 @@ print("V0' non-image calibs only (ptc, bfk, lin, ...)  ", mb(nonImage), f"({nonI
 for label, t in [("V1  wide scalars (normalized)", v1), ("V1+ wide scalars + meta block", v1m),
                  ("V1b wide, provenance repeated per amp", v1b), ("V2  long format", long),
                  ("V3  wide scalars + float32 curves", v3)]:
-    print(f"{label:46s} memory {mb(t.nbytes)}  parquet/snappy {mb(parquetBytes(t))}  parquet/zstd {mb(parquetBytes(t, 'zstd'))}")
+    print(f"{label:46s} memory {mb(t.nbytes)}  parquet/snappy {mb(parquetBytes(t))}  "
+          f"parquet/zstd {mb(parquetBytes(t, 'zstd'))}")
 print(f"meta block (detector info + provenance JSON)   {mb(metaBytes)}")
 astro = Table(cols)
 print(f"astropy Table in memory (V1)                   {mb(sum(astro[c].nbytes for c in astro.colnames))}")
 print(f"pandas DataFrame in memory (V1)                {mb(v1.to_pandas().memory_usage(deep=True).sum())}")
 print("V3 curve lengths:", {k: len(v[0]) for k, v in curves.items()})
 
-# Compact provenance: run/calibDate/seqfile once per calib type, dataset UUID per (calib, detector).
-compact = {"calibs": {c: {k: p[k] for k in ("run", "calibDate", "seqfile", "nInputs")} for c, p in meta["provenance"]["94"].items()},
-           "ids": {c: {int(d): f"019be330-d090-7b70-bbd1-{d:012d}" for d in range(N_DET)} for c in meta["provenance"]["94"]}}
+# Compact provenance: run, calibDate and seqfile once per calib type, and a
+# dataset UUID per (calib, detector).
+provenance = meta["provenance"]["94"]
+keys = ("run", "calibDate", "seqfile", "nInputs")
+compact = {
+    "calibs": {c: {k: p[k] for k in keys} for c, p in provenance.items()},
+    "ids": {c: {d: f"019be330-d090-7b70-bbd1-{d:012d}" for d in range(N_DET)} for c in provenance},
+}
 v1c = v1.replace_schema_metadata({"cpv": json.dumps(compact)})
-print(f"V1c wide scalars + compact provenance meta     memory {mb(v1c.nbytes)}  parquet/snappy {mb(parquetBytes(v1c))}  (meta JSON {mb(len(json.dumps(compact)))})")
-f32 = pa.table({k: (pa.array(np.asarray(v, np.float32)) if np.asarray(v).dtype.kind == "f" else v) for k, v in cols.items()})
-print(f"V1f wide scalars, float32                      memory {mb(f32.nbytes)}  parquet/snappy {mb(parquetBytes(f32))}")
+print(f"V1c wide scalars + compact provenance meta     memory {mb(v1c.nbytes)}  "
+      f"parquet/snappy {mb(parquetBytes(v1c))}  (meta JSON {mb(len(json.dumps(compact)))})")
+f32 = pa.table({k: (pa.array(np.asarray(v, np.float32)) if np.asarray(v).dtype.kind == "f" else v)
+               for k, v in cols.items()})
+print(f"V1f wide scalars, float32                      memory {mb(f32.nbytes)}  "
+      f"parquet/snappy {mb(parquetBytes(f32))}")
 dic = v1b
 for name in v1b.column_names:
     if pa.types.is_string(v1b.schema.field(name).type):
         dic = dic.set_column(dic.schema.get_field_index(name), name, pa.compute.dictionary_encode(dic[name]))
-print(f"V1b with dictionary-encoded strings            memory {mb(dic.nbytes)}  parquet/snappy {mb(parquetBytes(dic))}")
+print(f"V1b with dictionary-encoded strings            memory {mb(dic.nbytes)}  "
+      f"parquet/snappy {mb(parquetBytes(dic))}")

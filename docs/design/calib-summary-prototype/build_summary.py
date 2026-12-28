@@ -28,7 +28,7 @@ def tableByAmp(path, ampCol, hdu=1):
 
 
 def imageStats(path, prefix, kind, amps):
-    """Per-amp stats from the LSST CALIB distribution header keys (no pixels)."""
+    """Per-amp stats from the LSST CALIB distribution header keys."""
     header = fits.getheader(path, 0)
     out = {}
     for amp in amps:
@@ -117,10 +117,15 @@ def summarizeDetector(paths, det):
         signal, eper = np.asarray(r["SIGNALS"]), np.asarray(r["SERIAL_EPER"])
         below = np.isfinite(eper) & (signal <= r["SERIAL_CTI_TURNOFF"])
         rows[a] |= {
-            "cti_global": r["GLOBAL_CTI"], "cti_driftScale": r["DRIFT_SCALE"], "cti_decayTime": r["DECAY_TIME"],
-            "cti_serialTurnoff": r["SERIAL_CTI_TURNOFF"], "cti_parallelTurnoff": r["PARALLEL_CTI_TURNOFF"],
-            "cti_serialEperMax": np.nanmax(eper[below]) if below.any() else np.nan,
-            "cti_trapSize": traps[a]["SIZE"], "cti_trapEmissionTime": traps[a]["EMISSION_TIME"],
+            "cti_global": r["GLOBAL_CTI"],
+            "cti_driftScale": r["DRIFT_SCALE"],
+            "cti_decayTime": r["DECAY_TIME"],
+            "cti_serialTurnoff": r["SERIAL_CTI_TURNOFF"],
+            "cti_parallelTurnoff": r["PARALLEL_CTI_TURNOFF"],
+            "cti_serialEperMax": np.nanmax(
+                eper[below]) if below.any() else np.nan,
+            "cti_trapSize": traps[a]["SIZE"],
+            "cti_trapEmissionTime": traps[a]["EMISSION_TIME"],
             "cti_trapPixel": traps[a]["PIXEL"],
             "cti_inputGainFracDiff": r["INPUT_GAIN"]/gain[a] - 1,
         }
@@ -129,10 +134,11 @@ def summarizeDetector(paths, det):
     prov["bfk"] = provenance(bfkHdr)
     for a, r in bfk.items():
         kernel = np.asarray(r["KERNEL"])
-        rows[a] |= {
-            "bfk_valid": bool(r["VALID"]), "bfk_kernelCenter": kernel[kernel.size//2], "bfk_kernelSum": kernel.sum(),
-            "bfk_inputGainFracDiff": r["GAIN"]/gain[a] - 1,
-        }
+        rows[a] |= {"bfk_valid": bool(r["VALID"]),
+                    "bfk_kernelCenter": kernel[kernel.size//2],
+                    "bfk_kernelSum": kernel.sum(),
+                    "bfk_inputGainFracDiff": r["GAIN"]/gain[a] - 1,
+                    }
 
     defects = Table.read(paths[("defects", None)], hdu=1)
     prov["defects"] = provenance(fits.getheader(paths[("defects", None)], 1))
@@ -157,7 +163,8 @@ def summarizeDetector(paths, det):
                     "crosstalk_nValid": int(valid[i].sum())}
 
     ebf = Table.read(paths[("electroBfDistortionMatrix", None)], hdu=1)[0]
-    prov["electroBfDistortionMatrix"] = provenance(fits.getheader(paths[("electroBfDistortionMatrix", None)], 1))
+    prov["electroBfDistortionMatrix"] = provenance(
+        fits.getheader(paths[("electroBfDistortionMatrix", None)], 1))
     detLevel = {"ebf_aMatrixSum": ebf["A_MATRIX_SUM"], "ebf_fitReducedChi2": ebf["FIT_REDUCED_CHI2"]}
     for name, value in zip([s(x) for x in np.ravel(ebf["FIT_PARAM_NAMES"])], np.ravel(ebf["FIT_PARAMS"])):
         detLevel[f"ebf_{name}"] = value

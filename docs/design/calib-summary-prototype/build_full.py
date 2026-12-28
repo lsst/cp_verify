@@ -44,7 +44,7 @@ def imageStats(path, kind, prefix, amps, noise, scale):
         out[a] = {f"{prefix}_median": p["50.0"], f"{prefix}_sigma": sigma, f"{prefix}_p05": p["5.0"],
                   f"{prefix}_p95": p["95.0"], f"{prefix}_min": p["0.0"], f"{prefix}_max": p["100.0"]}
         if noise is not None:
-            # Fractional increase of an image's noise from subtracting this calib.
+            # Fractional noise increase of an image from this calib.
             out[a][f"{prefix}_noiseAdded"] = np.sqrt(1 + (scale*sigma/noise[a])**2) - 1
     return out, header
 
@@ -70,12 +70,14 @@ def detectorRows(paths, det):
             "ptc_covariances": np.asarray(r["COVARIANCES"], float),  # (nPairs, 10, 10) flattened
             "ptc_expIdMask": np.asarray(r["EXP_ID_MASK"], bool),
             "ptc_gainUnadjusted": r["GAIN_UNADJUSTED"],
-            "ptc_gainList": np.asarray(r["GAIN_LIST"], float), "ptc_noiseList": np.asarray(r["NOISE_LIST"], float),
+            "ptc_gainList": np.asarray(r["GAIN_LIST"], float),
+            "ptc_noiseList": np.asarray(r["NOISE_LIST"], float),
             "ptc_isBad": a in [s(x) for x in np.ravel(r["BAD_AMPS"])],
         }
     noise = {a: rows[a]["ptc_noise"] for a in amps}
 
-    for key, kind, prefix, scale in [(("bias", None), "BIAS", "bias", 1.0), (("dark", None), "DARK", "dark", DARK_TIME)]:
+    for key, kind, prefix, scale in [(("bias", None), "BIAS", "bias", 1.0),
+                                     (("dark", None), "DARK", "dark", DARK_TIME)]:
         stats, header = imageStats(paths[key], kind, prefix, amps, noise, scale)
         prov[prefix] = provenance(header)
         for a in amps:
@@ -105,11 +107,19 @@ def detectorRows(paths, det):
     cti = byAmp(paths[("cti", None)], "AMPLIFIER")
     prov["cti"] = provenance(fits.getheader(paths[("cti", None)], 1))
     for a, r in cti.items():
-        rows[a] |= {"cti_global": r["GLOBAL_CTI"], "cti_serialTurnoff": r["SERIAL_CTI_TURNOFF"],
-                    "cti_signals": np.asarray(r["SIGNALS"], float), "cti_serialEper": np.asarray(r["SERIAL_EPER"], float)}
+        rows[a] |= {
+            "cti_global": r["GLOBAL_CTI"],
+            "cti_serialTurnoff": r["SERIAL_CTI_TURNOFF"],
+            "cti_signals": np.asarray(
+                r["SIGNALS"],
+                float),
+            "cti_serialEper": np.asarray(
+                r["SERIAL_EPER"],
+                float)}
 
     ebf = Table.read(paths[("electroBfDistortionMatrix", None)], hdu=1)[0]
-    prov["electroBfDistortionMatrix"] = provenance(fits.getheader(paths[("electroBfDistortionMatrix", None)], 1))
+    prov["electroBfDistortionMatrix"] = provenance(
+        fits.getheader(paths[("electroBfDistortionMatrix", None)], 1))
     names = [s(x) for x in np.ravel(ebf["FIT_PARAM_NAMES"])]
     for a in amps:
         rows[a] |= {f"ebf_{n}": float(v) for n, v in zip(names, np.ravel(ebf["FIT_PARAMS"]))}
@@ -143,7 +153,8 @@ def toArrow(rows, float32=False, lags=None, extras=True):
             continue
         values = [r[name] for r in rows]
         if name == "ptc_covariances" and lags is not None:
-            values = [v.reshape(-1, 10, 10)[:, [i for i, _ in lags], [j for _, j in lags]].ravel() for v in values]
+            values = [v.reshape(-1, 10, 10)[:, [i for i, _ in lags],
+                                            [j for _, j in lags]].ravel() for v in values]
         if isinstance(values[0], np.ndarray):
             flat = np.concatenate(values)
             if flat.dtype.kind == "f" and float32:
@@ -177,7 +188,8 @@ def main():
         paths = {(f["type"], f["filt"]): f"{REPO}/{f['path']}" for f in files if f["det"] == det}
         blocks[det], provs[det] = detectorRows(paths, det)
 
-    meta = {"calibs": {c: {k: p[k] for k in ("run", "calibDate", "seqfile", "nInputs")} for c, p in provs[94].items()},
+    keys = ("run", "calibDate", "seqfile", "nInputs")
+    meta = {"calibs": {c: {k: p[k] for k in keys} for c, p in provs[94].items()},
             "ids": {c: {d: f"019be330-d090-7b70-bbd1-{d:012d}" for d in range(N_DET)} for c in provs[94]}}
     metaJson = json.dumps(meta)
     real = toArrow(blocks[14] + blocks[94])
