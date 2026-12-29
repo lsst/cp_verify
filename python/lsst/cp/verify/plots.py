@@ -33,6 +33,8 @@ __all__ = [
     "focalPlaneExtent",
 ]
 
+import warnings
+
 import matplotlib
 import numpy as np
 from matplotlib.collections import PatchCollection
@@ -72,7 +74,10 @@ matplotlib.rcParams.update({
 def _noiseResidual(t):
     mask = np.asarray(t["ptc_expIdMask"], dtype=bool)
     noiseList = np.where(mask, t["ptc_noiseList"], np.nan)
-    return np.nanmedian(noiseList, axis=1)*t["ptc_gain"]/t["ptc_noise"] - 1
+    with warnings.catch_warnings():
+        # Bad amplifiers have no used pairs; their value is NaN.
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.nanmedian(noiseList, axis=1)*t["ptc_gain"]/t["ptc_noise"] - 1
 
 
 # Focal-plane statistics: label, color range (None for the 1-99

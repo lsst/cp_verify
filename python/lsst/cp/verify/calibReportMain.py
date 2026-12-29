@@ -63,8 +63,11 @@ def copyPlots(butler, collection, camera, outputDir):
     Focal-plane figures go to ``images/summary/{name}.png`` and detail
     figures to ``images/{name}/{detectorName}.png``.
     """
-    for datasetType in butler.registry.queryDatasetTypes(PLOT_TYPES):
-        kind, name = PLOT_TYPES.fullmatch(datasetType.name).groups()
+    for datasetType in butler.registry.queryDatasetTypes():
+        match = PLOT_TYPES.fullmatch(datasetType.name)
+        if match is None:
+            continue
+        kind, name = match.groups()
         refs = butler.query_datasets(datasetType, collections=collection, find_first=True,
                                      explain=False, limit=None)
         for ref in refs:
@@ -75,6 +78,15 @@ def copyPlots(butler, collection, camera, outputDir):
                 path = os.path.join(outputDir, "images", name, f"{detectorName}.png")
             ResourcePath(path).transfer_from(butler.getURI(ref), transfer="copy", overwrite=True)
         log.info("Copied %d %s figures.", len(refs), name)
+
+
+def makePublic(outputDir):
+    """Make every directory and file of the report world-readable."""
+    os.chmod(outputDir, os.stat(outputDir).st_mode | 0o755)
+    for root, dirs, files in os.walk(outputDir):
+        for name, mode in [(d, 0o755) for d in dirs] + [(f, 0o644) for f in files]:
+            path = os.path.join(root, name)
+            os.chmod(path, os.stat(path).st_mode | mode)
 
 
 def inputCollection(butler, collection):
@@ -151,6 +163,7 @@ def main():
     writeExplorer(output, collectionA)
     log.info("Wrote %d epochs to %s/explore.html", len(epochs), output)
     if args.data_only:
+        makePublic(output)
         return
 
     summaryA, statsA = summaries[0], statsList[0]
@@ -185,4 +198,5 @@ def main():
     detectors = {det.getName(): (det.getId(), det.getPhysicalType(), focalPlaneExtent(det, det.getBBox()))
                  for det in camera}
     writeReport(output, collectionA, detectors, preamble)
+    makePublic(output)
     log.info("Wrote report to %s/index.html", output)
