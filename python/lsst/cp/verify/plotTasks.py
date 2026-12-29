@@ -82,7 +82,7 @@ class CpVerifyFocalPlanePlotConfig(pipeBase.PipelineTaskConfig,
     statsPlots = pexConfig.ListField(
         dtype=str,
         doc="Amplifier-level verification tests to map, with failures outlined.",
-        default=["bias_noiseAdded", "dark_noiseAdded", "ptc_turnoff", "ptc_a00", "cti_global",
+        default=["bias_noiseAdded", "dark_noiseAdded", "ptc_turnoff", "ptc_noise", "ptc_a00", "cti_global",
                  "ptcCalibrated_gainPair", "linearizer_residual", "cti_serialEper"],
     )
 

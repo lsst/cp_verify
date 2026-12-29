@@ -237,6 +237,7 @@ About 32 amplifier-level tests × 3,280 + 7 detector-level × 205 + about 45 foc
 | P4 | PTC turnoff | amp | ≥ 90,000 e⁻ | DMTN-101 16.3; RTN-117 | S |
 | P5 | a00 vs detector-type population mean | amp (computed at merge) | within 5σ | RTN-117 (replaces DMTN-101 16.4 ranges) | S |
 | P6 | Noise independent of signal (reduced χ² of `noiseList`) | amp | < 1.25 (informational) | cp_verify `NOISE_SIGNAL_INDEPENDENCE` | S |
+| P7 | PTC read noise | amp | < 10 e⁻ | added for cp_verify (not in either document) | S |
 | **Linearity** | | | | | |
 | L1 | Residual non-linearity of a linearizer refit to calibrated flats | amp | < 0.1% (spline) | RTN-117; cp_verify `MAX_RESIDUAL_ERROR` (default 1%, to be aligned) | C |
 | L2 | Candidate linearizer max \|fit residual / signal\| below turnoff | amp | informational | — | S |

@@ -77,6 +77,7 @@ def summaryValues(row):
     if "ptc_gain" in names:
         mask = np.asarray(row["ptc_expIdMask"], dtype=bool)
         values["ptc_turnoff"] = row["ptc_turnoff"]*row["ptc_gain"]
+        values["ptc_noise"] = row["ptc_noise"]
         values["ptc_a00"] = row["ptc_aMatrix"][0]
         values["ptc_noiseIndependence"] = np.std(np.asarray(row["ptc_noiseList"])[mask])
     if "linearizer_turnoff" in names:

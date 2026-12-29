@@ -86,6 +86,7 @@ class CalibStatsTestCase(lsst.utils.tests.TestCase):
         status = dict(zip(summary["test"], summary["status"]))
         self.assertEqual(status["ptcCalibrated_gainPair"], "NOT_RUN")
         self.assertEqual(status["ptc_turnoff"], "PASS")
+        self.assertEqual(status["ptc_noise"], "PASS")
         self.assertEqual(status["cti_global"], "NOT_RUN")
         self.assertIn("thresholdsSha1", stats.meta)
 

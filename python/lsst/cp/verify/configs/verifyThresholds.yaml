@@ -200,6 +200,14 @@ ptc_noiseIndependence:
   requirement: {max: 1.25}
   source: cp_verify NOISE_SIGNAL_INDEPENDENCE
   input: summary
+ptc_noise:
+  id: P7
+  calib: ptc
+  level: amp
+  description: Read noise fitted by the candidate PTC, in electron.
+  requirement: {max: 10.0}
+  source: added for cp_verify; not in DMTN-101 or RTN-117
+  input: summary
 
 linearizer_residual:
   id: L1
