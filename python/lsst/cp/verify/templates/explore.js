@@ -54,6 +54,8 @@ const TYPE_COLORS = ["#d9480f", "#1971c2", "#2f9e44", "#ae3ec9", "#f08c00", "#49
 const MISSING = "#e5e7eb";
 const FP_HALF = 325;
 const MAP = 600;
+// Detector boxes of the current map in SVG units, for the hover highlight.
+let detectorBoxes = {};
 
 function setStatus(text) {
     document.getElementById("explore-status").textContent = text;
@@ -188,7 +190,7 @@ function drawMap(shown, vRange) {
         const fill = has ? colorAt(shown.cmap, (v - vMin)/(vMax - vMin)) : MISSING;
         const name = (CPV.geometry.detectors[String(det)] || [String(det)])[0];
         parts.push(`<rect x="${px(x0).toFixed(2)}" y="${py(y1).toFixed(2)}" width="${((x1 - x0)*scale).toFixed(2)}"`
-                   + ` height="${((y1 - y0)*scale).toFixed(2)}" fill="${fill}">`
+                   + ` height="${((y1 - y0)*scale).toFixed(2)}" fill="${fill}" data-det="${det}">`
                    + `<title>${name} (${det}) ${amp}: ${has ? fmt(v) : "no data"}</title></rect>`);
         if (shown.failed.has(key)) {
             outlines.push(`<rect x="${px(x0).toFixed(2)}" y="${py(y1).toFixed(2)}"`
@@ -198,12 +200,18 @@ function drawMap(shown, vRange) {
         const box = detBoxes[det] || [x0, y0, x1, y1];
         detBoxes[det] = [Math.min(box[0], x0), Math.min(box[1], y0), Math.max(box[2], x1), Math.max(box[3], y1)];
     }
-    for (const [x0, y0, x1, y1] of Object.values(detBoxes)) {
+    detectorBoxes = {};
+    for (const [det, [x0, y0, x1, y1]] of Object.entries(detBoxes)) {
+        detectorBoxes[det] = [px(x0), py(y1), (x1 - x0)*scale, (y1 - y0)*scale];
         parts.push(`<rect x="${px(x0).toFixed(2)}" y="${py(y1).toFixed(2)}" width="${((x1 - x0)*scale).toFixed(2)}"`
                    + ` height="${((y1 - y0)*scale).toFixed(2)}" fill="none" stroke="#adb5bd"`
                    + ` stroke-width="0.4" pointer-events="none"/>`);
     }
     parts.push(...outlines);
+    parts.push('<rect id="hover-box" fill="none" stroke="#212529" stroke-width="2" visibility="hidden"'
+               + ' pointer-events="none"/>'
+               + '<text id="hover-label" class="hover-label" text-anchor="middle" visibility="hidden"'
+               + ' pointer-events="none"></text>');
 
     // Colorbar the height of the map, with five ticks evenly spaced in value.
     const stops = Array.from({length: 21}, (_, i) =>
@@ -218,6 +226,34 @@ function drawMap(shown, vRange) {
     }
     parts.push("</svg>");
     return parts.join("");
+}
+
+// Outline the detector under the mouse and show its R##-S## name.
+function attachHover(container) {
+    const box = container.querySelector("#hover-box");
+    const label = container.querySelector("#hover-label");
+    container.onmousemove = (event) => {
+        const det = event.target.dataset ? event.target.dataset.det : undefined;
+        if (det === undefined || !detectorBoxes[det]) {
+            box.setAttribute("visibility", "hidden");
+            label.setAttribute("visibility", "hidden");
+            return;
+        }
+        const [x, y, w, h] = detectorBoxes[det];
+        const name = (CPV.geometry.detectors[det] || [det])[0].replace("_", "-");
+        for (const [key, value] of Object.entries({x, y, width: w, height: h})) {
+            box.setAttribute(key, value.toFixed(2));
+        }
+        label.setAttribute("x", Math.min(Math.max(x + w/2, 50), MAP - 50).toFixed(2));
+        label.setAttribute("y", (y > 20 ? y - 6 : y + h + 16).toFixed(2));
+        label.textContent = `${name} (${det})`;
+        box.setAttribute("visibility", "visible");
+        label.setAttribute("visibility", "visible");
+    };
+    container.onmouseleave = () => {
+        box.setAttribute("visibility", "hidden");
+        label.setAttribute("visibility", "hidden");
+    };
 }
 
 function axes(width, height, margin, xRange, yTicks, xLabel, yLabel, yFormat) {
@@ -443,6 +479,7 @@ function render() {
     const vRange = colorRange(shown, s);
     document.getElementById("map-caption").textContent = shown.label;
     document.getElementById("map").innerHTML = drawMap(shown, vRange);
+    attachHover(document.getElementById("map"));
     document.getElementById("histogram").innerHTML = drawHistogram(shown, vRange);
 }
 

@@ -165,6 +165,26 @@ main h2 {
     pointer-events: none;
 }
 
+.det:hover {
+    z-index: 11;
+    outline: 2px solid var(--accent);
+}
+
+.det:hover span {
+    z-index: 12;
+    left: 0;
+    right: auto;
+    top: -20px;
+    bottom: auto;
+    overflow: visible;
+    padding: 0 5px;
+    border-radius: 3px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+}
+
 @media (max-width: 900px) {
     body {
         flex-direction: column;
@@ -280,4 +300,13 @@ main h2 {
 
 .stats .changed td {
     background: #fff3bf;
+}
+
+.hover-label {
+    font-size: 14px;
+    font-weight: 700;
+    fill: #212529;
+    paint-order: stroke;
+    stroke: #fff;
+    stroke-width: 4px;
 }
