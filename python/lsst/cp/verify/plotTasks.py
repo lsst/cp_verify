@@ -35,6 +35,7 @@ import lsst.pipe.base.connectionTypes as cT
 
 from .calibSummary import KEEP_META
 from .plots import DETAIL_PLOTS, FOCAL_PLANE_STATS, detailFigure, focalPlaneFigure
+from .thresholds import loadThresholds
 
 
 class CpVerifyFocalPlanePlotConnections(pipeBase.PipelineTaskConnections, dimensions=("instrument",)):
@@ -61,7 +62,10 @@ class CpVerifyFocalPlanePlotConnections(pipeBase.PipelineTaskConnections, dimens
 
     def __init__(self, *, config=None):
         super().__init__(config=config)
-        for name in list(config.summaryPlots) + list(config.statsPlots):
+        # Test maps are prefixed with "test_" since some tests share a name
+        # with a summary statistic (e.g. ptc_turnoff).
+        names = list(config.summaryPlots) + [f"test_{test}" for test in config.statsPlots]
+        for name in names:
             setattr(self, name, cT.Output(
                 name=f"verifyCalibFocalPlane_{name}",
                 doc=f"Focal-plane map and histogram of {name}.",
@@ -114,10 +118,12 @@ class CpVerifyFocalPlanePlotTask(pipeBase.PipelineTask):
         Returns
         -------
         result : `lsst.pipe.base.Struct`
-            ``figures``: figures keyed by name
-            (`dict` [`str`, `matplotlib.figure.Figure`]); statistics
-            with no data are left out.
+            ``figures``: figures keyed by output name, ``<statistic>``
+            or ``test_<test>`` (`dict` [`str`,
+            `matplotlib.figure.Figure`]); statistics with no data are
+            left out.
         """
+        thresholds, _ = loadThresholds()
         figures = {}
         for name in self.config.summaryPlots:
             if name in FOCAL_PLANE_STATS:
@@ -136,8 +142,10 @@ class CpVerifyFocalPlanePlotTask(pipeBase.PipelineTask):
             rows = stats[(stats["test"] == test) & (stats["level"] == "amp")] if stats is not None else []
             if len(rows) == 0 or not np.isfinite(rows["value"]).any():
                 continue
-            figures[test] = focalPlaneFigure(camera, rows["detector"], rows["amplifier"], rows["value"],
-                                             test, failed=np.asarray(rows["status"] == "FAIL"))
+            label = thresholds.get(test, {}).get("description", test)
+            figures[f"test_{test}"] = focalPlaneFigure(camera, rows["detector"], rows["amplifier"],
+                                                       rows["value"], label,
+                                                       failed=np.asarray(rows["status"] == "FAIL"))
         return pipeBase.Struct(figures=figures)
 
 
