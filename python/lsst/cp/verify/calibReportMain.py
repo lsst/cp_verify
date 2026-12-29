@@ -20,15 +20,19 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """Write the HTML report of one or more verifyCalibs runs.
 
+Each collection given is a verifyCalibs output collection, and is
+labelled by the first input collection of the run that produced it: the
+calibration collection that was verified.
+
 The first collection is the reference: its plots are copied from the
 butler and its verification table heads the report. Every further
 collection adds difference maps and a list of changed test statuses;
 three or more add trend plots.
 
 Every collection's statistics are also copied into ``data/`` and drawn
-by ``explore.html``, which compares any two epochs found there and
-plots trends across all of them. ``--data-only`` adds epochs to an
-existing report without touching the other pages.
+by ``explore.html``, which compares any two of them and plots trends
+across all of them. ``--data-only`` adds collections to an existing
+report without touching the other pages.
 """
 
 __all__ = ["main"]
@@ -39,7 +43,7 @@ import logging
 import os
 import re
 
-from lsst.daf.butler import Butler, DatasetNotFoundError
+from lsst.daf.butler import Butler, CollectionType, DatasetNotFoundError
 from lsst.resources import ResourcePath
 
 from .calibReport import writeReport
@@ -73,6 +77,32 @@ def copyPlots(butler, collection, camera, outputDir):
         log.info("Copied %d %s figures.", len(refs), name)
 
 
+def inputCollection(butler, collection):
+    """Return the calibration collection a verifyCalibs run verified.
+
+    This is the first input of the output chain, skipping the runs that
+    pipetask or BPS created under the output collection.
+
+    Parameters
+    ----------
+    butler : `lsst.daf.butler.Butler`
+        Butler to query.
+    collection : `str`
+        verifyCalibs output collection.
+
+    Returns
+    -------
+    input : `str`
+        First input collection, or ``collection`` itself if it is not a
+        chained collection with inputs.
+    """
+    info = butler.collections.get_info(collection)
+    if info.type != CollectionType.CHAINED:
+        return collection
+    inputs = [child for child in info.children if not child.startswith(f"{collection}/")]
+    return inputs[0] if inputs else collection
+
+
 def getOptional(butler, datasetType, instrument, collection):
     try:
         return butler.get(datasetType, instrument=instrument, collections=collection)
@@ -85,20 +115,21 @@ def main():
     parser.add_argument("repo", help="Butler repository.")
     parser.add_argument("output", help="Output directory, e.g. ~/public_html/DM-12345.")
     parser.add_argument("collections", nargs="+",
-                        help="LABEL=COLLECTION pairs (or bare collections); the first is the reference.")
+                        help="verifyCalibs output collections; the first is the reference.")
+    parser.add_argument("--instrument", default="LSSTCam", help="Instrument name.")
     parser.add_argument("--data-only", action="store_true",
                         help="Only add the collections' statistics to explore.html, leaving the other pages.")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-    runs = [c.split("=", 1) if "=" in c else (c, c) for c in args.collections]
     output = os.path.expanduser(args.output)
     summaryDir = os.path.join(output, "images", "summary")
     os.makedirs(summaryDir, exist_ok=True)
 
     butler = Butler(args.repo)
+    runs = [(inputCollection(butler, c), c) for c in args.collections]
     labelA, collectionA = runs[0]
-    instrument = collectionA.split("/")[0]
+    instrument = args.instrument
     camera = butler.get("camera", instrument=instrument, collections=f"{instrument}/calib/unbounded")
 
     # Copy every run's statistics next to the pages, since the static

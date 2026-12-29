@@ -160,14 +160,14 @@ The bias, dark and flat statistics come from the `LSST CALIB <TYPE> <amp> DISTRI
 
 ### 3. Reports and comparisons (Features 2 and 5)
 
-`cpv_calib_report` (in `bin.src/`) takes a repo, an output directory and one or more `LABEL=COLLECTION` pairs.
+`cpv_calib_report` (in `bin.src/`) takes a repo, an output directory and one or more verifyCalibs output collections. Each is labelled by the first input collection of the run that made it, i.e. the calibration collection that was verified.
 - **One collection:** `butler.get` the scalar columns of `verifyCalibSummary` and all of `verifyCalibStats`, `butler.retrieve_artifacts` all `verifyCalib*` plots in a single call, then write HTML with the prototype's `writeReport()`. The front page is the RTN-117-style table, built from the focal-plane rows of `verifyCalibStats`.
 - **Two collections:** join on `(detector, amplifier)`. Draw focal-plane maps of B − A or B/A − 1 (chosen per statistic in the plot config), overlaid histograms by detector type, an A-vs-B scatter, and a table of tests whose status changed.
 - **N collections (epochs):** trend plots of the median and 5–95% range per detector type against calibration date (from provenance). Only scalar columns are read, about 3 MB per epoch.
 
 The HTML is assembled outside the pipeline on purpose. It takes seconds, it has to write to a web-visible place (`~/public_html` on S3DF) that BPS workers shouldn't write to, and cross-collection comparison can't be a single quantum graph anyway, because the same dataset type can't be an input from two collections at once.
 
-**Explore page.** The report directory also holds `explore.html`, which draws the statistics without any server. Static `public_html` pages can't query the butler, so `cpv_calib_report` copies each collection's statistics into `data/<epoch>/`:
+**Explore page.** The report directory also holds `explore.html`, which draws the statistics without any server. Static `public_html` pages can't query the butler, so `cpv_calib_report` copies each collection's statistics into `data/<input collection>/`, with `/` replaced by `_`:
 
 - `data.js`: every scalar summary column, the derived focal-plane statistics, and each amplifier-level test's value and status, about 2.5 MB per epoch for 189 detectors.
 - `verifyCalibSummaryScalars.parq` and `verifyCalibStats.parq`: the same tables, for download.

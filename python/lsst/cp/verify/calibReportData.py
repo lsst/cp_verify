@@ -20,11 +20,12 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """Write calibration statistics into a report directory for explore.html.
 
-Static web pages cannot query the butler, so every epoch's statistics
-are copied into ``data/<epoch>/`` next to the pages: ``data.js`` holds
-what the explorer draws, and the parquet files hold the same tables for
-download. ``data/geometry.js`` holds the amplifier positions and
-``data/epochs.js`` lists the epochs found in the directory.
+Static web pages cannot query the butler, so the statistics of every
+verified calibration collection (an "epoch") are copied next to the
+pages, into ``data/<collection>/`` with ``/`` replaced by ``_``.
+``data.js`` holds what the explorer draws, and the parquet files hold
+the same tables for download. ``data/geometry.js`` holds the amplifier
+positions and ``data/epochs.js`` lists the epochs in the directory.
 """
 
 __all__ = ["epochDirectory", "writeEpochData", "writeEpochIndex", "writeExplorer", "writeGeometry"]
@@ -92,9 +93,10 @@ def writeEpochData(outputDir, label, collection, summary, stats=None, thresholds
     outputDir : `str`
         Report directory.
     label : `str`
-        Epoch label shown in the explorer.
+        Calibration collection that was verified, which labels the
+        epoch in the explorer.
     collection : `str`
-        Collection the products were read from.
+        verifyCalibs output collection the products were read from.
     summary : `astropy.table.Table`
         ``verifyCalibSummary``, read with its metadata.
     stats : `astropy.table.Table`, optional

@@ -17,7 +17,7 @@ const CPV = {
         this.epochs = epochs;
         this.pending = epochs.length;
         if (!epochs.length) {
-            setStatus("No epochs found in data/. Run cpv_calib_report to add one.");
+            setStatus("No collections found in data/. Run cpv_calib_report to add one.");
             return;
         }
         for (const epoch of epochs) {
@@ -300,10 +300,25 @@ function drawHistogram(shown, vRange) {
     return parts.join("");
 }
 
+// Collection names without the prefix they all share, e.g. "LSSTCam/calib/".
+function shortLabels(labels) {
+    let prefix = labels[0] || "";
+    for (const label of labels) {
+        while (!label.startsWith(prefix)) {
+            prefix = prefix.slice(0, -1);
+        }
+    }
+    const cut = labels.length > 1 ? prefix.lastIndexOf("/") + 1 : 0;
+    return labels.map((label) => label.slice(cut));
+}
+
 function drawTrend(state) {
     const width = 600;
-    const height = 360;
-    const margin = {left: 64, right: 16, top: 12, bottom: 90};
+    const names = shortLabels(CPV.epochs.map((e) => e.label));
+    const longest = Math.max(...names.map((n) => n.length));
+    const margin = {left: 64, right: Math.min(16 + 5*longest, 200), top: 12,
+                    bottom: Math.min(30 + 3.6*longest, 200)};
+    const height = 270 + margin.bottom;
     const points = [];
     CPV.epochs.forEach((e, i) => {
         const epoch = CPV.data[e.label];
@@ -327,7 +342,7 @@ function drawTrend(state) {
         }
     });
     if (!points.length) {
-        return "<p class=\"explore-note\">No epoch has this statistic.</p>";
+        return "<p class=\"explore-note\">No collection has this statistic.</p>";
     }
     let yMin = Math.min(...points.map((p) => p.p05));
     let yMax = Math.max(...points.map((p) => p.p95));
@@ -350,7 +365,7 @@ function drawTrend(state) {
     CPV.epochs.forEach((e, i) => {
         const bold = e.label === state.epochA || e.label === state.epochB ? ' font-weight="600"' : "";
         parts.push(`<text transform="translate(${sx(i)},${height - margin.bottom + 12}) rotate(35)"${bold}>`
-                   + `${e.label}</text>`);
+                   + `<title>${e.label}</title>${names[i]}</text>`);
     });
     const types = [...new Set(points.map((p) => p.type))].sort();
     const allTypes = [...new Set(CPV.geometry.amps.map(([det]) => detectorType(det)))].sort();
@@ -381,7 +396,7 @@ function drawTests(state) {
     const a = CPV.data[state.epochA];
     const b = CPV.data[state.epochB];
     if (!a || !a.table.length) {
-        return "<p class=\"explore-note\">No verifyCalibStats for this epoch.</p>";
+        return "<p class=\"explore-note\">No verifyCalibStats for this collection.</p>";
     }
     const rowsB = new Map((b ? b.table : []).map((r) => [r.test, r]));
     const measured = (r) => (r && r.status !== "NOT_RUN"
@@ -421,7 +436,7 @@ function render() {
     document.getElementById("tests").innerHTML = drawTests(s);
     document.getElementById("trend").innerHTML = drawTrend(s);
     if (!shown) {
-        document.getElementById("map").innerHTML = "<p class=\"explore-note\">Not in this epoch.</p>";
+        document.getElementById("map").innerHTML = "<p class=\"explore-note\">Not in this collection.</p>";
         document.getElementById("histogram").innerHTML = "";
         return;
     }
@@ -465,7 +480,7 @@ function init() {
     for (const id of ["epochA", "epochB", "statistic", "mode"]) {
         document.getElementById(id).addEventListener("change", render);
     }
-    setStatus(`${labels.length} epoch${labels.length > 1 ? "s" : ""} loaded. `
+    setStatus(`${labels.length} collection${labels.length > 1 ? "s" : ""} loaded. `
               + "Hover over an amplifier for its value; failing amplifiers are outlined in red.");
     render();
 }
