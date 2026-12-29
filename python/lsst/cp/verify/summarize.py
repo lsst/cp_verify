@@ -29,7 +29,6 @@ __all__ = [
     "COV_LAGS",
     "HIST_BINS",
     "HIST_RANGES",
-    "LINEARIZER_COEFFS",
     "noiseAdded",
     "summarizeCrosstalk",
     "summarizeCti",
@@ -45,8 +44,6 @@ import numpy as np
 # Covariance lags (i, j) with i + j <= 2, enough for every PTC plot and
 # the covariance tests; the full set stays in the ptc dataset.
 COV_LAGS = [(0, 0), (0, 1), (1, 0), (1, 1), (0, 2), (2, 0)]
-# Linearizer coefficient arrays are padded to this length.
-LINEARIZER_COEFFS = 160
 HIST_BINS = 100
 HIST_RANGES = {"bias": (-5.0, 5.0), "dark": (-0.25, 0.25), "flat": (0.8, 1.2)}
 PERCENTILES = {"min": "0.0", "p05": "5.0", "p16": "16.0", "median": "50.0",
@@ -126,14 +123,12 @@ def summarizeLinearizer(linearizer):
     """
     summary = {}
     for amp, coeffs in linearizer.linearityCoeffs.items():
-        padded = np.full(LINEARIZER_COEFFS, np.nan)
-        padded[:len(coeffs)] = coeffs
         summary[amp] = {
             "linearizer_abscissa": np.asarray(linearizer.inputAbscissa[amp], dtype=float),
             "linearizer_ordinate": np.asarray(linearizer.inputOrdinate[amp], dtype=float),
             "linearizer_fitResiduals": np.asarray(linearizer.fitResiduals[amp], dtype=float),
             "linearizer_mask": np.asarray(linearizer.inputMask[amp], dtype=bool),
-            "linearizer_coeffs": padded,
+            "linearizer_coeffs": np.asarray(coeffs, dtype=float),
             "linearizer_turnoff": linearizer.linearityTurnoff[amp],
             "linearizer_maxSignal": linearizer.linearityMaxSignal[amp],
             "linearizer_isAbsRefAmp": amp == linearizer.absoluteReferenceAmplifier,

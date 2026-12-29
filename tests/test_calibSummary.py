@@ -27,7 +27,7 @@ from astropy.table import Table
 import lsst.afw.image as afwImage
 import lsst.geom as geom
 import lsst.utils.tests
-from lsst.ip.isr import CrosstalkCalib, Defects, PhotonTransferCurveDataset
+from lsst.ip.isr import CrosstalkCalib, Defects, Linearizer, PhotonTransferCurveDataset
 from lsst.pipe.base import InMemoryDatasetHandle
 
 from lsst.cp.verify import CpVerifyCalibSummaryMergeTask, CpVerifyCalibSummaryTask, stackTables
@@ -140,6 +140,21 @@ class CalibSummaryTestCase(lsst.utils.tests.TestCase):
         self.assertEqual(list(np.unique(merged["detector"])), sorted([self.detector.getId(), 2]))
         self.assertTrue(np.isnan(merged["bias_median"][merged["detector"] == 2]).all())
         self.assertEqual(merged.meta["ids"]["ptc"], {self.detector.getId(): "a", 2: "b"})
+
+    def testLinearizerCoefficientLengths(self):
+        linearizer = Linearizer()
+        for i, amp in enumerate(self.amps):
+            linearizer.linearityCoeffs[amp] = np.ones(140 + 2*i)
+            linearizer.inputAbscissa[amp] = np.arange(10.0)
+            linearizer.inputOrdinate[amp] = np.arange(10.0)
+            linearizer.fitResiduals[amp] = np.zeros(10)
+            linearizer.inputMask[amp] = np.ones(10, dtype=bool)
+            linearizer.linearityTurnoff[amp] = 9e4
+            linearizer.linearityMaxSignal[amp] = 1e5
+        table = CpVerifyCalibSummaryTask().run(self.detector, linearizer=linearizer).outputTable
+        longest = 140 + 2*(len(self.amps) - 1)
+        self.assertEqual(table["linearizer_coeffs"].shape, (len(self.amps), longest))
+        self.assertTrue(np.isnan(table["linearizer_coeffs"][0, -1]))
 
     def testStackPadding(self):
         a = Table({"x": [np.arange(3.0)], "flag": [np.ones(3, dtype=bool)]})

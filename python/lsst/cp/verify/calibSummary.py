@@ -243,7 +243,9 @@ class CpVerifyCalibSummaryTask(pipeBase.PipelineTask):
                 add(summarize(calib, detector))
                 calibMeta[prefix] = self._calibMeta(calib.getMetadata())
 
-        table = Table(rows=list(rows.values()))
+        # Arrays can differ in length between amplifiers (e.g. linearizer
+        # coefficients), so each row is padded by stackTables.
+        table = stackTables([Table(rows=[row]) for row in rows.values()])
         table.meta["calibs"] = calibMeta
         return pipeBase.Struct(outputTable=table)
 

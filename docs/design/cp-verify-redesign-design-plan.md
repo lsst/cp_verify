@@ -279,7 +279,7 @@ Several requirements are only "consistent with 0 or 1" (B1, D5, D6, DF1, DF2). T
 |---|---|---|
 | keys | `detector` (int16), `amplifier` | camera |
 | ptc | `gain`, `noise`, `turnoff`, `rolloff`, `rolloffTau`, `gainUnadjusted`, `isBad`; `aMatrix`, `bMatrix`, `noiseMatrix` (100 each); `rawMeans`, `expIdMask` (bool), `gainList`, `noiseList` (nPairs = 543 here); `covariances` (nPairs × 6 lags: 00, 01, 10, 11, 02, 20) | `ptc` table |
-| linearizer | `abscissa`, `ordinate`, `fitResiduals` (1,086 each), `mask` (1,086 bool), `coeffs` (≤160, padded: DoubleSpline has 132 or 140 by detector), `turnoff`, `maxSignal`, `isAbsRefAmp` | `linearizer` table |
+| linearizer | `abscissa`, `ordinate`, `fitResiduals` (1,086 each), `mask` (1,086 bool), `coeffs` (padded with NaN to the longest in the run: DoubleSpline has 132 to 166 by detector), `turnoff`, `maxSignal`, `isAbsRefAmp` | `linearizer` table |
 | cti | `global`, `serialTurnoff`, `signals`, `serialEper` (1,086 each) | `cti` table |
 | bias, dark | `median`, `sigma`, `p05`, `p95`, `min`, `max`, `noiseAdded` (7 each) | header percentiles. `noiseAdded` = √(1 + (σ·t/σ_read)²) − 1 with t = 1 (bias) and 31 s (dark). On dets 14 and 94 this gives 0.135% (bias) and 0.30% (dark), matching RTN-117's 0.13% and 0.29% |
 | flat (6 bands) | `median`, `sigma`, `p05`, `p95`, `min`, `max` (6 × 6) | header percentiles |
