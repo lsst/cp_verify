@@ -44,7 +44,7 @@ def navLinks(plotNames, current):
         cls = ' class="current"' if name == current else ""
         return f'<a href="{href}"{cls}>{text}</a>'
 
-    html = [link("index.html", "summary", "index")]
+    html = [link("index.html", "summary", "index"), link("explore.html", "explore", "explore")]
     for group, names in groups.items():
         items = "".join(link(f"{n}.html", label(n.removeprefix(group + "_")), n) for n in names)
         html.append(f'<div class="group"><span>{group}</span>{items}</div>')

@@ -167,6 +167,19 @@ The bias, dark and flat statistics come from the `LSST CALIB <TYPE> <amp> DISTRI
 
 The HTML is assembled outside the pipeline on purpose. It takes seconds, it has to write to a web-visible place (`~/public_html` on S3DF) that BPS workers shouldn't write to, and cross-collection comparison can't be a single quantum graph anyway, because the same dataset type can't be an input from two collections at once.
 
+**Explore page.** The report directory also holds `explore.html`, which draws the statistics without any server. Static `public_html` pages can't query the butler, so `cpv_calib_report` copies each collection's statistics into `data/<epoch>/`:
+
+- `data.js`: every scalar summary column, the derived focal-plane statistics, and each amplifier-level test's value and status, about 2.5 MB per epoch for 189 detectors.
+- `verifyCalibSummaryScalars.parq` and `verifyCalibStats.parq`: the same tables, for download.
+
+`data/geometry.js` holds the amplifier positions and `data/epochs.js` lists the epochs, ordered by PTC calibration date. The page is plain JavaScript and SVG and loads its data with `<script>` tags, so it also works from `file://` with no internet access. It shows:
+
+- a focal-plane map and a histogram by detector type for any statistic or test, for epoch A or as B − A or B / A − 1;
+- the median and 5–95% range of the statistic across all epochs;
+- the verification table for both epochs, with changed statuses highlighted.
+
+`--data-only` adds an epoch to an existing report without recopying plots or rewriting the other pages, which are unchanged apart from an "explore" link in the navigation.
+
 ### 4. Calibrated PTC: `verifyPtcCalibrated` (Feature 3)
 
 This follows RTN-117 §Verification: *"rerun the PTC analysis on the same flat pairs after applying the full set of candidate calibrations, including crosstalk, linearity, deferred charge, and BF corrections, with defects masked."* The `ptcCalibrated` subset runs:

@@ -234,3 +234,50 @@ main h2 {
 .stats .not_run td {
     color: #999;
 }
+
+.explore-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 8px;
+}
+
+.explore-controls select {
+    margin-left: 4px;
+    max-width: 320px;
+}
+
+.explore-note {
+    color: var(--muted);
+}
+
+.explore-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(560px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.explore-panel {
+    margin: 0;
+    padding: 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.explore-panel figcaption {
+    margin-bottom: 8px;
+    font-weight: 600;
+}
+
+.explore-panel svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    font: 11px system-ui, sans-serif;
+}
+
+.stats .changed td {
+    background: #fff3bf;
+}

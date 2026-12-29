@@ -1,0 +1,21 @@
+<div class="explore-controls">
+    <label>Epoch A <select id="epochA"></select></label>
+    <label>Epoch B <select id="epochB"></select></label>
+    <label>Statistic <select id="statistic"></select></label>
+    <label>Show <select id="mode">
+        <option value="A">A</option>
+        <option value="diff">B &minus; A</option>
+        <option value="ratio">B / A &minus; 1</option>
+    </select></label>
+</div>
+<p id="explore-status" class="explore-note">Loading statistics&hellip;</p>
+<div class="explore-grid">
+    <figure class="explore-panel"><figcaption id="map-caption"></figcaption><div id="map"></div></figure>
+    <figure class="explore-panel"><figcaption>Histogram by detector type</figcaption><div id="histogram"></div></figure>
+    <figure class="explore-panel"><figcaption>Median and 5&ndash;95% range across epochs</figcaption><div id="trend"></div></figure>
+</div>
+<h3>Verification tests</h3>
+<div id="tests"></div>
+<script src="explore.js"></script>
+<script src="data/geometry.js"></script>
+<script src="data/epochs.js"></script>

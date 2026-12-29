@@ -24,6 +24,11 @@ The first collection is the reference: its plots are copied from the
 butler and its verification table heads the report. Every further
 collection adds difference maps and a list of changed test statuses;
 three or more add trend plots.
+
+Every collection's statistics are also copied into ``data/`` and drawn
+by ``explore.html``, which compares any two epochs found there and
+plots trends across all of them. ``--data-only`` adds epochs to an
+existing report without touching the other pages.
 """
 
 __all__ = ["main"]
@@ -38,8 +43,11 @@ from lsst.daf.butler import Butler, DatasetNotFoundError
 from lsst.resources import ResourcePath
 
 from .calibReport import writeReport
+from .calibReportData import writeEpochData, writeEpochIndex, writeExplorer, writeGeometry
+from .calibSummary import KEEP_META
 from .compare import comparisonFigure, statsTableHtml, statusChanges, trendFigure
 from .plots import FOCAL_PLANE_STATS, focalPlaneExtent
+from .thresholds import loadThresholds
 
 log = logging.getLogger(__name__)
 PLOT_TYPES = re.compile(r"verifyCalib(FocalPlane|Detail)_(.+)")
@@ -78,6 +86,8 @@ def main():
     parser.add_argument("output", help="Output directory, e.g. ~/public_html/DM-12345.")
     parser.add_argument("collections", nargs="+",
                         help="LABEL=COLLECTION pairs (or bare collections); the first is the reference.")
+    parser.add_argument("--data-only", action="store_true",
+                        help="Only add the collections' statistics to explore.html, leaving the other pages.")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -90,15 +100,33 @@ def main():
     labelA, collectionA = runs[0]
     instrument = collectionA.split("/")[0]
     camera = butler.get("camera", instrument=instrument, collections=f"{instrument}/calib/unbounded")
-    summaryA = butler.get("verifyCalibSummary", instrument=instrument, collections=collectionA)
-    statsA = getOptional(butler, "verifyCalibStats", instrument, collectionA)
+
+    # Copy every run's statistics next to the pages, since the static
+    # pages cannot query the butler.
+    thresholds, _ = loadThresholds()
+    amplifiers = [(det.getId(), amp.getName(), *focalPlaneExtent(det, amp.getBBox()))
+                  for det in camera for amp in det]
+    writeGeometry(output, amplifiers, {det.getId(): (det.getName(), det.getPhysicalType()) for det in camera})
+    summaries = []
+    statsList = []
+    for label, collection in runs:
+        summary = butler.get("verifyCalibSummary", instrument=instrument, collections=collection,
+                             parameters=KEEP_META)
+        stats = getOptional(butler, "verifyCalibStats", instrument, collection)
+        writeEpochData(output, label, collection, summary, stats, thresholds)
+        summaries.append(summary)
+        statsList.append(stats)
+    epochs = writeEpochIndex(output)
+    writeExplorer(output, collectionA)
+    log.info("Wrote %d epochs to %s/explore.html", len(epochs), output)
+    if args.data_only:
+        return
+
+    summaryA, statsA = summaries[0], statsList[0]
     copyPlots(butler, collectionA, camera, output)
 
     preamble = statsTableHtml(statsA) if statsA is not None else ""
-    summaries = [summaryA]
-    for labelB, collectionB in runs[1:]:
-        summaryB = butler.get("verifyCalibSummary", instrument=instrument, collections=collectionB)
-        summaries.append(summaryB)
+    for (labelB, _), summaryB, statsB in zip(runs[1:], summaries[1:], statsList[1:]):
         tag = re.sub(r"\W", "_", labelB)
         for name in FOCAL_PLANE_STATS:
             try:
@@ -106,7 +134,6 @@ def main():
             except KeyError:
                 continue
             fig.savefig(os.path.join(summaryDir, f"{name}_minus_{tag}.png"), dpi=100, bbox_inches="tight")
-        statsB = getOptional(butler, "verifyCalibStats", instrument, collectionB)
         if statsA is not None and statsB is not None:
             changes = statusChanges(statsA, statsB)
             rows = "".join(f"<tr><td>{html.escape(r['test'])}</td><td>{r['detector']}</td>"
