@@ -171,4 +171,4 @@ def combine(table, summary):
         table[name] = np.full(len(table), np.nan)
     for name in ("nFail", "nTotal"):
         table[name] = np.full(len(table), -1, dtype=int)
-    return vstack([table, summary[table.colnames]])
+    return vstack([table, summary[table.colnames]], metadata_conflicts="silent")

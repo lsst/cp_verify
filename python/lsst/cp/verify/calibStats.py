@@ -423,7 +423,7 @@ class CpVerifyCalibStatsMergeTask(pipeBase.PipelineTask):
             (`astropy.table.Table`).
         """
         thresholds, digest = loadThresholds(self.config.thresholdsFile)
-        table = vstack([t for t in inputTables if len(t)])
+        table = vstack([t for t in inputTables if len(t)], metadata_conflicts="silent")
         table["status"] = np.asarray(table["status"]).astype("U14")
 
         a00 = (table["test"] == "ptc_a00") & (table["status"] == "")

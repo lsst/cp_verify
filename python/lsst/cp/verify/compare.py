@@ -55,7 +55,7 @@ def comparisonFigure(camera, summaryA, summaryB, name, labelA, labelB):
     a["valueA"] = values(summaryA)
     b = summaryB["detector", "amplifier"].copy()
     b["valueB"] = values(summaryB)
-    joined = join(a, b, keys=["detector", "amplifier"])
+    joined = join(a, b, keys=["detector", "amplifier"], metadata_conflicts="silent")
     return focalPlaneFigure(camera, joined["detector"], joined["amplifier"],
                             joined["valueB"] - joined["valueA"], f"{label}: {labelB} - {labelA}",
                             cmapName="RdBu_r")
@@ -79,7 +79,7 @@ def statusChanges(statsA, statsB):
     columns = keys + ["status", "value"]
     a = statsA[statsA["level"] == "amp"][columns]
     b = statsB[statsB["level"] == "amp"][columns]
-    joined = join(a, b, keys=keys, table_names=["A", "B"])
+    joined = join(a, b, keys=keys, table_names=["A", "B"], metadata_conflicts="silent")
     return joined[joined["status_A"] != joined["status_B"]]
 
 
