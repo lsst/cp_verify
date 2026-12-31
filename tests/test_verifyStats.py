@@ -184,7 +184,6 @@ class VerifyBiasTestCase(lsst.utils.tests.TestCase):
 
         self.assertIn(biasStats['SUCCESS'], [True, False])
 
-
     def test_ampCorner(self):
         """Test that the corner that is read first is measured.
         """
