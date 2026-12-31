@@ -43,7 +43,7 @@ import logging
 import os
 import re
 
-from lsst.daf.butler import Butler, CollectionType, DatasetNotFoundError
+from lsst.daf.butler import Butler, CollectionType, DatasetNotFoundError, MissingCollectionError
 from lsst.resources import ResourcePath
 
 from .calibReport import writeReport
@@ -92,8 +92,11 @@ def makePublic(outputDir):
 def inputCollection(butler, collection):
     """Return the calibration collection a verifyCalibs run verified.
 
-    This is the first input of the output chain, skipping the runs that
-    pipetask or BPS created under the output collection.
+    pipetask flattens chained inputs when it makes the output chain, so
+    its first input is a run inside the collection that was passed with
+    ``-i``, e.g. ``LSSTCam/calib/DM-57454/3s_40v/flat-y.20261216a``. The
+    label is the shortest parent path of that run that is a chained
+    collection containing it, e.g. ``LSSTCam/calib/DM-57454``.
 
     Parameters
     ----------
@@ -105,14 +108,25 @@ def inputCollection(butler, collection):
     Returns
     -------
     input : `str`
-        First input collection, or ``collection`` itself if it is not a
-        chained collection with inputs.
+        Verified calibration collection, or ``collection`` itself if it
+        is not a chained collection with inputs.
     """
     info = butler.collections.get_info(collection)
     if info.type != CollectionType.CHAINED:
         return collection
     inputs = [child for child in info.children if not child.startswith(f"{collection}/")]
-    return inputs[0] if inputs else collection
+    if not inputs:
+        return collection
+    first = inputs[0]
+    parts = first.split("/")
+    for n in range(1, len(parts)):
+        parent = "/".join(parts[:n])
+        try:
+            if first in butler.collections.query(parent, flatten_chains=True):
+                return parent
+        except MissingCollectionError:
+            continue
+    return first
 
 
 def getOptional(butler, datasetType, instrument, collection):
