@@ -24,6 +24,8 @@
 
 import unittest
 
+import yaml
+
 from lsst.pipe.base import Pipeline, PipelineGraph
 from lsst.resources import ResourcePath
 import lsst.utils
@@ -90,6 +92,17 @@ class VerifyPipelinesTestCase(lsst.utils.tests.TestCase):
 
         self.assertIsInstance(graph, PipelineGraph)
 
+        # The inputs of a merge must differ in the dimension that it merges.
+        # A merge over detectors has one exposure or visit.
+        for label, task in graph.tasks.items():
+            if hasattr(task.config, "mergeDimension"):
+                merged = (
+                    task.inputs["inputStats"].raw_dimensions - task.outputs["outputStats"].raw_dimensions
+                )
+                if "detector" in merged:
+                    merged = {"detector"}
+                self.assertIn(task.config.mergeDimension, merged, msg=f"Task {label} of {pipeline_file}")
+
     def test_ingredients(self):
         """Check that all pipelines in pipelines/_ingredients are tested."""
         ingredient_files = ResourcePath.findFileResources(
@@ -111,6 +124,21 @@ class VerifyPipelinesTestCase(lsst.utils.tests.TestCase):
         # The Illumination Correction pipeline is only an "LSST" version.
         expected.remove("verifyIlluminationCorrection.yaml")
         self.assertEqual(ingredients, expected)
+
+    def test_instruments(self):
+        """Check that the pipelines of a camera have the same instrument."""
+        for _, directories, _ in PIPELINE_URI.walk():
+            for name in directories:
+                if name.startswith("_"):
+                    continue
+                files = ResourcePath.findFileResources(
+                    [PIPELINE_URI.join(name, forceDirectory=True)], file_filter=r".*\.yaml$"
+                )
+                instruments = {
+                    yaml.safe_load(file.read().decode())["instrument"] for file in files
+                }
+                self.assertEqual(len(instruments), 1, msg=f"{name}: {instruments}")
+            break
 
     def test_cameras(self):
         """Check that all the cameras in pipelines are tested."""
