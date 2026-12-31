@@ -53,6 +53,22 @@ class VerifyCrosstalkTestCase(lsst.utils.tests.TestCase):
         self.assertFalse(crosstalkStats['SUCCESS'])
         self.assertFalse(crosstalkStats['VERIFY']['NO_SIGNIFICANT_DETECTION'])
 
+    def test_crosstalkMatrix(self):
+        """Test that the table has every coefficient of the matrix.
+        """
+        nAmp = 3
+        crosstalk = CrosstalkCalib(nAmp=nAmp)
+        crosstalk.coeffs = np.arange(nAmp**2).reshape((nAmp, nAmp))*1e-5
+        crosstalk.coeffErr = np.full((nAmp, nAmp), 1e-5)
+        crosstalk.coeffNum = np.full((nAmp, nAmp), 100)
+        crosstalk.coeffValid = np.ones((nAmp, nAmp), dtype=bool)
+
+        task = cpVerify.CpVerifyCrosstalkTask(config=cpVerify.CpVerifyCrosstalkConfig())
+        table = task.run(crosstalk, dimensions={'instrument': 'fakeCam', 'detector': 'det00'}).outputMatrix
+
+        found = {(row["amplifierIdx"], row["amplifierCompIdx"]): row["coefficient"] for row in table}
+        self.assertEqual(found, {(u, v): crosstalk.coeffs[u][v] for u in range(nAmp) for v in range(nAmp)})
+
     def test_crosstalkNull(self):
         """Test a subset of the output values to identify that the
         image stat methods haven't changed.
