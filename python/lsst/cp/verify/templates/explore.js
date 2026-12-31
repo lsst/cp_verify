@@ -263,8 +263,8 @@ function attachHover(container) {
     container.onclick = (event) => {
         const det = event.target.dataset ? event.target.dataset.det : undefined;
         if (det !== undefined) {
-            const s = state();
-            window.location.href = detectorUrl(det, s.epochA, s.epochB);
+            // detector.html (detectorUrl) is not ready for use yet.
+            window.alert("In development");
         }
     };
 }
