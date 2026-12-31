@@ -23,6 +23,9 @@ import numpy as np
 import unittest
 
 import lsst.utils.tests
+import lsst.afw.table as afwTable
+from lsst.afw.cameraGeom import ReadoutCorner
+from lsst.geom import Box2I, Extent2I, Point2I
 import lsst.ip.isr.isrMock as isrMock
 import lsst.cp.verify as cpVerify
 import lsst.ip.isr.isrFunctions as isrFunctions
@@ -180,6 +183,90 @@ class VerifyBiasTestCase(lsst.utils.tests.TestCase):
         self.assertAlmostEqual(biasStats['METADATA']['READ_NOISE_ADU']['C:0,0'], 4.25)
 
         self.assertIn(biasStats['SUCCESS'], [True, False])
+
+    def test_ampCorner(self):
+        """Test that the corner that is read first is measured.
+        """
+        boxSize = 15
+        config = cpVerify.CpVerifyBiasConfig()
+        config.ampCornerBoxSize = boxSize
+        task = cpVerify.CpVerifyBiasTask(config=config)
+
+        builder = self.inputExp.getDetector().rebuild()
+        corners = list(ReadoutCorner.__members__.values())
+        for i, amp in enumerate(builder.getAmplifiers()):
+            amp.setReadoutCorner(corners[i % len(corners)])
+        detector = builder.finish()
+        self.inputExp.setDetector(detector)
+        self.inputExp.mask.array[:] = 0
+        self.inputExp.image.array[:] = 0.0
+        for amp in detector:
+            bbox = amp.getBBox()
+            corner = amp.getReadoutCorner()
+            right = corner in (ReadoutCorner.LR, ReadoutCorner.UR)
+            upper = corner in (ReadoutCorner.UL, ReadoutCorner.UR)
+            box = Box2I(
+                Point2I(
+                    bbox.getEndX() - boxSize if right else bbox.getBeginX(),
+                    bbox.getEndY() - boxSize if upper else bbox.getBeginY(),
+                ),
+                Extent2I(boxSize, boxSize),
+            )
+            self.inputExp[box].image.array[:] = 1.0
+
+        results = task.run(self.inputExp, camera=self.camera, dimensions=self.dimensions)
+        for amp in detector:
+            self.assertEqual(results.outputStats['AMP'][amp.getName()]['AMP_CORNER'], 1.0)
+
+
+class VerifyBfkTestCase(lsst.utils.tests.TestCase):
+    """Unit test for stats code - brighter-fatter kernel cases."""
+
+    def makeCatalog(self, nSource):
+        """Make a catalog of sources with fluxes, positions and sizes."""
+        schema = afwTable.SourceTable.makeMinimalSchema()
+        for name in ("c_x", "c_y", "f_instFlux", "f_instFluxErr"):
+            schema.addField(name, type="D")
+        schema.addField("f_flag", type="Flag")
+        for name in ("xx", "yy"):
+            schema.addField(f"ext_shapeHSM_HsmSourceMoments_{name}", type="D")
+        schema.getAliasMap().set("slot_Centroid", "c")
+        schema.getAliasMap().set("slot_PsfFlux", "f")
+
+        catalog = afwTable.SourceCatalog(schema)
+        catalog.resize(nSource)
+        flux = np.linspace(1e4, 3e5, nSource)
+        catalog["c_x"] = 50.0*np.arange(nSource)
+        catalog["c_y"] = 50.0*np.arange(nSource)
+        catalog["f_instFlux"] = flux
+        catalog["f_instFluxErr"] = np.sqrt(flux)
+        return catalog, flux
+
+    def test_repackStats(self):
+        """Test the verification and its table, with and without matches."""
+        task = cpVerify.CpVerifyBfkTask()
+        for nSource in (0, 20):
+            with self.subTest(nSource=nSource):
+                corrected, flux = self.makeCatalog(nSource)
+                uncorrected, _ = self.makeCatalog(nSource)
+                for name in ("xx", "yy"):
+                    corrected[f"ext_shapeHSM_HsmSourceMoments_{name}"] = 4.0
+                    uncorrected[f"ext_shapeHSM_HsmSourceMoments_{name}"] = 4.0*(1 + 1e-7*flux)
+
+                stats = {"CATALOG": task.catalogStatistics(None, corrected, uncorrected, None)}
+                stats["VERIFY"], success = task.verify(None, stats)
+                self.assertEqual(stats["CATALOG"]["NUM_MATCHES"], nSource)
+                self.assertTrue(success)
+
+                rows, matrix = task.repackStats(stats, {"instrument": "fakeCam", "detector": 20})
+                self.assertIsNone(matrix)
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["detector"], 20)
+                self.assertEqual(rows[0]["amplifier"], "detector")
+                stage = task.config.stageName
+                self.assertEqual(rows[0][f"{stage}_NUM_MATCHES"], nSource)
+                self.assertEqual(rows[0][f"{stage}_VERIFY_NUM_MATCHES"], nSource > 10)
+                self.assertEqual(rows[0][f"{stage}_VERIFY_BRIGHT_SLOPE"], nSource > 10)
 
 
 class VerifyDarkTestCase(lsst.utils.tests.TestCase):

@@ -164,7 +164,7 @@ class CpVerifyCrosstalkTask(CpVerifyCalibTask):
                 Vmax = statisticsDict['DET']['N_AMP']
                 for u in range(Umax):
                     for v in range(Vmax):
-                        matrixRow = matrixRowBase
+                        matrixRow = dict(matrixRowBase)
                         matrixRow["amplifierIdx"] = u
                         matrixRow["amplifierCompIdx"] = v
                         matrixRow["coefficient"] = value[u][v]

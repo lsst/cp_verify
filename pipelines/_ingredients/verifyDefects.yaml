@@ -55,7 +55,7 @@ tasks:
       connections.inputResults: "verifyDefectsDetResults"
       connections.outputStats: "verifyDefectsExpStats"
       connections.outputResults: "verifyDefectsExpResults"
-      mergeDimension: "visit"
+      mergeDimension: "detector"
       hasInputResults: true
       hasMatrixCatalog: false
   verifyDefects:

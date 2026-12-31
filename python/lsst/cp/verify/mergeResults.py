@@ -838,7 +838,9 @@ class CpVerifyVisitRunMergeConnections(pipeBase.PipelineTaskConnections,
 
 class CpVerifyVisitRunMergeConfig(CpVerifyRunMergeConfig,
                                   pipelineConnections=CpVerifyVisitRunMergeConnections):
-    pass
+    def setDefaults(self):
+        super().setDefaults()
+        self.mergeDimension = "visit"
 
 
 class CpVerifyVisitRunMergeTask(CpVerifyRunMergeTask):

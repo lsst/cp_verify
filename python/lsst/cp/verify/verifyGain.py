@@ -122,7 +122,7 @@ class CpVerifyGainTask(CpVerifyCalibTask):
         # Adjust gain estimated from flat pair for flux bias, see DM-35790
         if detVendor == 'ITL':
             slope = 0.00027  # %/ADU
-        elif detVendor == 'e2V':
+        elif detVendor.upper() == 'E2V':
             slope = 0.00046  # %/ADU
         outputStatistics = {amp.getName(): {} for amp in detector}
 
@@ -134,7 +134,10 @@ class CpVerifyGainTask(CpVerifyCalibTask):
             outputStatistics[ampName]['GAIN_FROM_FLAT_PAIR'] = inputCalib.gain[ampName]
             outputStatistics[ampName]['GAIN_CORRECTION_FACTOR'] = correction
             outputStatistics[ampName]['AMP_GAIN'] = amp.getGain()
-            outputStatistics[ampName]['ISR_NOISE'] = inputCalib.noise[ampName]
+            # The read noise of the amplifier is in electrons.
+            outputStatistics[ampName]['ISR_NOISE'] = (
+                inputCalib.noise[ampName]*inputCalib.gain[ampName]*correction
+            )
             outputStatistics[ampName]['AMP_NOISE'] = amp.getReadNoise()
 
         return outputStatistics
@@ -175,7 +178,7 @@ class CpVerifyGainTask(CpVerifyCalibTask):
         # Adjust gain estimated from flat pair for flux bias, see DM-35790
         if detVendor == 'ITL':
             slope = 0.00027  # %/ADU
-        elif detVendor == 'e2V':
+        elif detVendor.upper() == 'E2V':
             slope = 0.00046  # %/ADU
 
         for amp in detector:
@@ -188,7 +191,9 @@ class CpVerifyGainTask(CpVerifyCalibTask):
             gain = correction*calib.gain[ampName]
 
             diffGain = (np.abs(gain - amp.getGain()) / amp.getGain())*100
-            diffNoise = (np.abs(calib.noise[ampName] - amp.getReadNoise()) / amp.getReadNoise())*100
+            # The read noise of the amplifier is in electrons.
+            noise = gain*calib.noise[ampName]
+            diffNoise = (np.abs(noise - amp.getReadNoise()) / amp.getReadNoise())*100
 
             # DMTN-101: 6.1 and 6.2
             # Estimate gain from a pair of flats and compare it with the value
@@ -221,4 +226,4 @@ class CpVerifyGainTask(CpVerifyCalibTask):
             if not testBool:
                 verifyDetStatsFinal[testName] = bool(np.all(list(verifyDetStats[testName])))
 
-        return verifyDetStatsFinal, bool(success)
+        return {'AMP': verifyStats, 'DET': verifyDetStatsFinal}, bool(success)

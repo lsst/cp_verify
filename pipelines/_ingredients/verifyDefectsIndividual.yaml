@@ -70,7 +70,7 @@ tasks:
       connections.inputResults: "verifyDefectsIndividualDetResults"
       connections.outputStats: "verifyDefectsIndividualExpStats"
       connections.outputResults: "verifyDefectsIndividualExpResults"
-      mergeDimension: "visit"
+      mergeDimension: "detector"
       hasInputResults: true
       hasMatrixCatalog: false
   verifyDefectsIndividual:
