@@ -26,13 +26,12 @@ calibration collection that was verified.
 
 The first collection is the reference: its plots are copied from the
 butler and its verification table heads the report. Every further
-collection adds difference maps and a list of changed test statuses;
-three or more add trend plots.
+collection adds difference maps and a list of changed test statuses.
 
 Every collection's statistics are also copied into ``data/`` and drawn
-by ``explore.html``, which compares any two of them and plots trends
-across all of them. ``--data-only`` adds collections to an existing
-report without touching the other pages.
+by ``explore.html``, which compares any two of them. ``--data-only``
+adds collections to an existing report without touching the other
+pages.
 """
 
 __all__ = ["main"]
@@ -49,7 +48,7 @@ from lsst.resources import ResourcePath
 from .calibReport import writeReport
 from .calibReportData import writeEpochData, writeEpochIndex, writeExplorer, writeGeometry
 from .calibSummary import KEEP_META
-from .compare import comparisonFigure, statsTableHtml, statusBadge, statusChanges, trendFigure
+from .compare import comparisonFigure, statsTableHtml, statusBadge, statusChanges
 from .plots import FOCAL_PLANE_STATS, focalPlaneExtent
 from .thresholds import loadThresholds
 
@@ -207,14 +206,6 @@ def main():
                          '<div class="table-wrap"><table class="stats"><thead><tr><th>Test</th>'
                          f"<th>Detector</th><th>Amplifier</th><th>{html.escape(labelA)}</th>"
                          f"<th>{html.escape(labelB)}</th></tr></thead><tbody>{rows}</tbody></table></div>")
-
-    if len(runs) > 2:
-        for name in FOCAL_PLANE_STATS:
-            try:
-                fig = trendFigure(summaries, [label for label, _ in runs], name)
-            except KeyError:
-                continue
-            fig.savefig(os.path.join(summaryDir, f"{name}_trend.png"), dpi=100, bbox_inches="tight")
 
     detectors = {det.getName(): (det.getId(), det.getPhysicalType(), focalPlaneExtent(det, det.getBBox()))
                  for det in camera}

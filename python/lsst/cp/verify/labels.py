@@ -89,7 +89,7 @@ def figureCaption(name):
     ----------
     name : `str`
         Figure name: a statistic, ``test_<test>``,
-        ``<statistic>_minus_<collection>`` or ``<statistic>_trend``.
+        or ``<statistic>_minus_<collection>``.
 
     Returns
     -------
@@ -98,8 +98,6 @@ def figureCaption(name):
     """
     if name.startswith("test_"):
         return f"Verification test {name.removeprefix('test_')}"
-    if name.endswith("_trend"):
-        return f"{columnLabel(name.removesuffix('_trend'))}, across collections"
     if "_minus_" in name:
         base, other = name.split("_minus_", 1)
         return f"{columnLabel(base)}, {other} {MINUS} reference"

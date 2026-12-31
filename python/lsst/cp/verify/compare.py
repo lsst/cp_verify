@@ -21,13 +21,12 @@
 """Compare calibration summaries and verification statistics between
 collections."""
 
-__all__ = ["comparisonFigure", "statusBadge", "statusChanges", "statsTableHtml", "trendFigure"]
+__all__ = ["comparisonFigure", "statusBadge", "statusChanges", "statsTableHtml"]
 
 import html
 
 import numpy as np
 from astropy.table import join
-from matplotlib.figure import Figure
 
 from .plots import FOCAL_PLANE_STATS, focalPlaneFigure
 
@@ -82,36 +81,6 @@ def statusChanges(statsA, statsB):
     b = statsB[statsB["level"] == "amp"][columns]
     joined = join(a, b, keys=keys, table_names=["A", "B"])
     return joined[joined["status_A"] != joined["status_B"]]
-
-
-def trendFigure(summaries, labels, name):
-    """Plot the median and 5-95% range of a statistic across runs.
-
-    Parameters
-    ----------
-    summaries : `list` [`astropy.table.Table`]
-        ``verifyCalibSummary`` of each run, in time order.
-    labels : `list` [`str`]
-        Run labels.
-    name : `str`
-        Key of `lsst.cp.verify.plots.FOCAL_PLANE_STATS`.
-
-    Returns
-    -------
-    fig : `matplotlib.figure.Figure`
-        The trend figure.
-    """
-    label, _, _, values = FOCAL_PLANE_STATS[name]
-    percentiles = np.array([np.nanpercentile(values(s), [5, 50, 95]) for s in summaries])
-    fig = Figure(figsize=(10, 6), layout="constrained")
-    ax = fig.subplots()
-    x = np.arange(len(labels))
-    ax.fill_between(x, percentiles[:, 0], percentiles[:, 2], alpha=0.3, label="5-95%")
-    ax.plot(x, percentiles[:, 1], marker="o", label="median")
-    ax.set_xticks(x, labels, rotation=30, ha="right")
-    ax.set(ylabel=label)
-    ax.legend()
-    return fig
 
 
 def statusBadge(status):

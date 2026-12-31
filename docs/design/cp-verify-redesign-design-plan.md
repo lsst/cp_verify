@@ -47,7 +47,7 @@ The prototype on `u/abrought/plotting` (`calibPlots.py`, `calibReport.py`, `slur
 - G2: `verifyCalibStats`, one table per run (`{instrument}`) holding every automatable DMTN-101 / RTN-117 metric, with a value and status for each amplifier, detector and the focal plane. Its focal-plane rows regenerate the "Measured" column of RTN-117 `tab:verification_tests`.
 - G3: `verifyPtcCalibrated`, one `PhotonTransferCurveDataset` per detector, from flat pairs processed with the full candidate calibration set.
 - G4: Plots (focal plane, histogram, per-detector detail) made inside the pipeline as butler `Plot` datasets. Adding a focal-plane plot of a new column takes one config entry.
-- G5: An HTML report for a single collection, plus comparisons across N collections (difference or ratio maps, overlaid histograms, epoch trends). Each collection needs one `butler.get` per table and one bulk artifact retrieval, with no per-detector gets.
+- G5: An HTML report for a single collection, plus comparisons across N collections (difference or ratio maps, overlaid histograms). Each collection needs one `butler.get` per table and one bulk artifact retrieval, with no per-detector gets.
 - G6: One thresholds file as the only source of pass/fail criteria. Each entry cites DMTN-101 or RTN-117, and nothing reads obs_lsst nominal values.
 - G7: At least 10× fewer datasets and much less storage than the current LSSTCam verify pipelines for the same calibration run *(exact target set after Step 0)*.
 
@@ -163,7 +163,6 @@ The bias, dark and flat statistics come from the `LSST CALIB <TYPE> <amp> DISTRI
 `cpv_calib_report` (in `bin.src/`) takes a repo, an output directory and one or more verifyCalibs output collections. Each is labelled by the first input collection of the run that made it, i.e. the calibration collection that was verified.
 - **One collection:** `butler.get` the scalar columns of `verifyCalibSummary` and all of `verifyCalibStats`, `butler.retrieve_artifacts` all `verifyCalib*` plots in a single call, then write HTML with the prototype's `writeReport()`. The front page is the RTN-117-style table, built from the focal-plane rows of `verifyCalibStats`.
 - **Two collections:** join on `(detector, amplifier)`. Draw focal-plane maps of B − A or B/A − 1 (chosen per statistic in the plot config), overlaid histograms by detector type, an A-vs-B scatter, and a table of tests whose status changed.
-- **N collections (epochs):** trend plots of the median and 5–95% range per detector type against calibration date (from provenance). Only scalar columns are read, about 3 MB per epoch.
 
 The HTML is assembled outside the pipeline on purpose. It takes seconds, it has to write to a web-visible place (`~/public_html` on S3DF) that BPS workers shouldn't write to, and cross-collection comparison can't be a single quantum graph anyway, because the same dataset type can't be an input from two collections at once.
 
@@ -175,7 +174,6 @@ The HTML is assembled outside the pipeline on purpose. It takes seconds, it has 
 `data/geometry.js` holds the amplifier positions and `data/epochs.js` lists the epochs, ordered by PTC calibration date. The page is plain JavaScript and SVG and loads its data with `<script>` tags, so it also works from `file://` with no internet access. It shows:
 
 - a focal-plane map and a histogram by detector type for any statistic or test, for epoch A or as B − A or B / A − 1;
-- the median and 5–95% range of the statistic across all epochs;
 - the verification table for both epochs, with changed statuses highlighted.
 
 `--data-only` adds an epoch to an existing report without recopying plots or rewriting the other pages, which are unchanged apart from an "explore" link in the navigation.
@@ -410,7 +408,7 @@ Each step leaves the old pipelines untouched and the package building and testin
 - [ ] **Step 4: Verification stats, calib-only tests (②).** Add `calibStats.py` (`CpVerifyCalibStatsTask`, `CpVerifyCalibStatsMergeTask`) and the `stats` subset, implementing the **S** metrics (B4, D4, DF3, P4–P6, L2, CT2). Everything else gets `NOT_RUN`. → *Check:* turnoff and global-CTI rows reproduce RTN-117; the missing-inputs test passes.
 - [ ] **Step 5: Focal-plane plots.** Add `plots.py` (port `plotSummary`, `ampPatches`, `focalPlaneExtent`, `addColorbar`) and `CpVerifyFocalPlanePlotTask` with outputs built from config, including one map per verification test. → *Check:* adding a plot is one config entry (`test_plotTasks.py`).
 - [ ] **Step 6: Detailed plots.** Add `CpVerifyDetectorPlotTask` reading `verifyCalibSummaryDet` (port `plotPtc`, `plotBias`, `plotDefects`, `plotCti`, `plotLinearizer`, `plotBiasVsDark`; drop `plotBfk`) as the `detailedPlots` subset. → *Check:* the full camera on BPS finishes faster than `slurm/cpv_calib_plots.sh`; images match the prototype.
-- [ ] **Step 7: Report and compare CLI.** Port `calibReport.py`, add `compare.py` (`joinSummaries`, `plotComparison`, `plotTrend`) and `bin.src/cpv_calib_report.py`, with the RTN-117-style table as the front page. → *Check:* the single-collection report reproduces the prototype; a two-collection report on two real epochs.
+- [ ] **Step 7: Report and compare CLI.** Port `calibReport.py`, add `compare.py` (`comparisonFigure`, `statusChanges`) and `bin.src/cpv_calib_report.py`, with the RTN-117-style table as the front page. → *Check:* the single-collection report reproduces the prototype; a two-collection report on two real epochs.
 - [ ] **Step 8: Calibrated PTC (③).** Add the `ptcCalibrated` subset (`verifyPtcCalibratedIsr` with CTI and image statistics, `…ExtractPair`, `…Solve` → `verifyPtcCalibrated`, `…ResidualLinearizer`). Add the **C** metrics (DF1, DF2, P1–P3, L1, CT1, BF2) to `CpVerifyCalibStatsTask`. Document pruning the ISR run. → *Check:* reproduce the RTN-117 per-pair gain, defects, residual non-linearity and EPER rows on detectors 14 and 94, then the full camera.
 - [ ] **Step 9: Residual tests.** Spike running `IsrTaskLSST` in memory inside `CpVerifyResidualStatsTask`. Then add the `residuals` subset and the **R** metrics (B1–B3, B5, D1–D3, D5, D6, F1–F3). → *Check:* parity with the old `verifyBias`/`verifyDark` on the same exposures; reproduce the RTN-117 bias and dark rows; no images persisted.
 - [ ] **Step 10: Docs.** Generate the metrics/thresholds RST table into `doc/lsst.cp.verify/`, and update `using-cp-verify.rst` and `README.md`. Fix the `LsstComCam` instrument line in `LSSTCam/verifyGainFromFlatPairs.yaml` on its own ticket. → *Check:* `package-docs build` passes.

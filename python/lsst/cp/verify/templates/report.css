@@ -441,10 +441,6 @@ main h3 {
     box-shadow: var(--shadow);
 }
 
-.panel.wide {
-    grid-row: span 2;
-}
-
 .panel h3 {
     margin: 0;
     font-size: 15px;
@@ -484,10 +480,6 @@ main h3 {
 @media (max-width: 1300px) {
     .explore-grid {
         grid-template-columns: minmax(0, 1fr);
-    }
-
-    .panel.wide {
-        grid-row: auto;
     }
 }
 

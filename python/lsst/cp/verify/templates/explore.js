@@ -349,86 +349,6 @@ function shortLabels(labels) {
     return labels.map((label) => label.slice(cut));
 }
 
-function drawTrend(state) {
-    const width = 600;
-    const names = shortLabels(CPV.epochs.map((e) => e.label));
-    const longest = Math.max(...names.map((n) => n.length));
-    const margin = {left: 64, right: Math.min(16 + 5*longest, 200), top: 12,
-                    bottom: Math.min(30 + 3.6*longest, 200)};
-    const height = 270 + margin.bottom;
-    const points = [];
-    CPV.epochs.forEach((e, i) => {
-        const epoch = CPV.data[e.label];
-        const s = series(epoch, state.statistic);
-        if (!s) {
-            return;
-        }
-        const byType = {};
-        s.values.forEach((v, j) => {
-            if (v === null || !Number.isFinite(v)) {
-                return;
-            }
-            const type = detectorType(epoch.detector[j]);
-            byType[type] = byType[type] || [];
-            byType[type].push(v);
-        });
-        for (const [type, values] of Object.entries(byType)) {
-            const sorted = values.sort((a, b) => a - b);
-            points.push({i, type, p05: percentile(sorted, 0.05), p50: percentile(sorted, 0.5),
-                         p95: percentile(sorted, 0.95)});
-        }
-    });
-    if (!points.length) {
-        return "<p class=\"explore-note\">No collection has this statistic.</p>";
-    }
-    let yMin = Math.min(...points.map((p) => p.p05));
-    let yMax = Math.max(...points.map((p) => p.p95));
-    if (!(yMax > yMin)) {
-        [yMin, yMax] = [yMin - (Math.abs(yMin)*0.01 || 1e-12), yMax + (Math.abs(yMax)*0.01 || 1e-12)];
-    }
-    const pad = 0.05*(yMax - yMin);
-    [yMin, yMax] = [yMin - pad, yMax + pad];
-    const n = CPV.epochs.length;
-    const plotWidth = width - margin.left - margin.right;
-    const sx = (i) => margin.left + (n === 1 ? plotWidth/2 : i/(n - 1)*plotWidth);
-    const sy = (y) => height - margin.bottom - (y - yMin)/(yMax - yMin)*(height - margin.top - margin.bottom);
-    const parts = [`<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">`,
-                   `<rect x="${margin.left}" y="${margin.top}" width="${plotWidth}"`
-                   + ` height="${height - margin.top - margin.bottom}" fill="none" stroke="#adb5bd"/>`];
-    for (let k = 0; k < 5; k++) {
-        const y = yMin + k*(yMax - yMin)/4;
-        parts.push(`<text x="${margin.left - 6}" y="${sy(y) + 4}" text-anchor="end">${fmt(y)}</text>`);
-    }
-    CPV.epochs.forEach((e, i) => {
-        const bold = e.label === state.epochA || e.label === state.epochB ? ' font-weight="600"' : "";
-        parts.push(`<text transform="translate(${sx(i)},${height - margin.bottom + 12}) rotate(35)"${bold}>`
-                   + `<title>${e.label}</title>${names[i]}</text>`);
-    });
-    const types = [...new Set(points.map((p) => p.type))].sort();
-    const allTypes = [...new Set(CPV.geometry.amps.map(([det]) => detectorType(det)))].sort();
-    types.forEach((type, k) => {
-        const color = TYPE_COLORS[allTypes.indexOf(type) % TYPE_COLORS.length];
-        const own = points.filter((p) => p.type === type);
-        const band = own.map((p) => `${sx(p.i)},${sy(p.p95)}`).concat(
-            own.slice().reverse().map((p) => `${sx(p.i)},${sy(p.p05)}`)).join(" ");
-        parts.push(`<polygon points="${band}" fill="${color}" fill-opacity="0.15" stroke="none"/>`);
-        parts.push(`<polyline points="${own.map((p) => `${sx(p.i)},${sy(p.p50)}`).join(" ")}" fill="none"`
-                   + ` stroke="${color}" stroke-width="1.5"/>`);
-        for (const p of own) {
-            parts.push(`<circle cx="${sx(p.i)}" cy="${sy(p.p50)}" r="3" fill="${color}">`
-                       + `<title>${CPV.epochs[p.i].label} ${type}: median ${fmt(p.p50)},`
-                       + ` 5-95% ${fmt(p.p05)} to ${fmt(p.p95)}</title></circle>`);
-        }
-        parts.push(`<text x="${width - margin.right - 6}" y="${margin.top + 16 + 14*k}" text-anchor="end"`
-                   + ` fill="${color}">${type}</text>`);
-    });
-    const s = series(CPV.data[state.epochA], state.statistic);
-    parts.push(`<text transform="translate(14,${(height + margin.top - margin.bottom)/2}) rotate(-90)"`
-               + ` text-anchor="middle">${s ? s.label : state.statistic}</text>`);
-    parts.push("</svg>");
-    return parts.join("");
-}
-
 function badge(status) {
     return status ? `<span class="badge ${status.toLowerCase()}">${status.replace("_", " ")}</span>` : "";
 }
@@ -484,7 +404,6 @@ function render() {
     }
     const shown = displayed(s);
     document.getElementById("tests").innerHTML = drawTests(s);
-    document.getElementById("trend").innerHTML = drawTrend(s);
     if (!shown) {
         document.getElementById("map").innerHTML = "<p class=\"explore-note\">Not in this collection.</p>";
         document.getElementById("histogram").innerHTML = "";
