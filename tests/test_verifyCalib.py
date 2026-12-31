@@ -24,8 +24,9 @@ import unittest
 
 import lsst.utils.tests
 import lsst.cp.verify as cpVerify
+import lsst.ip.isr.isrMock as isrMock
 
-from lsst.ip.isr import CrosstalkCalib
+from lsst.ip.isr import CrosstalkCalib, PhotonTransferCurveDataset
 
 
 class VerifyCrosstalkTestCase(lsst.utils.tests.TestCase):
@@ -90,6 +91,64 @@ class VerifyCrosstalkTestCase(lsst.utils.tests.TestCase):
 
         self.assertTrue(crosstalkStats['SUCCESS'])
         self.assertTrue(crosstalkStats['VERIFY']['NO_SIGNIFICANT_DETECTION'])
+
+
+class VerifyGainTestCase(lsst.utils.tests.TestCase):
+    """Unit test for stats code - gain from flat pairs."""
+
+    def setUp(self):
+        builder = isrMock.IsrMock().getCamera().rebuild()
+        for amp in builder[20]:
+            amp.setGain(1.5)
+            amp.setReadNoise(6.0)
+        self.camera = builder.finish()
+        self.detector = self.camera[20]
+        self.dimensions = {'instrument': self.camera.getName(), 'exposure': 1234, 'detector': 20}
+
+    def makePtc(self, serial, slope, gainFactor=1.0, noiseFactor=1.0):
+        """Make the PTC of one flat pair that agrees with the camera, except
+        for the given factors.
+        """
+        rawMean = 15000.0
+        ptc = PhotonTransferCurveDataset([amp.getName() for amp in self.detector], "PARTIAL", 1)
+        for amp in self.detector:
+            ptc.setAmpValuesPartialDataset(
+                amp.getName(),
+                inputExpIdPair=(1, 2),
+                rawExpTime=1.0,
+                rawMean=rawMean,
+                rawVar=1.0,
+                gain=gainFactor*amp.getGain()/(1 - slope*rawMean/100),
+                noise=noiseFactor*amp.getReadNoise()/(gainFactor*amp.getGain()),
+                expIdMask=True,
+                covariance=np.ones((1, 1)),
+                covSqrtWeights=np.ones((1, 1)),
+            )
+        ptc.updateMetadata(camera=self.camera, detector=self.detector)
+        ptc.updateMetadata(DET_SER=serial)
+        return ptc
+
+    def test_gain(self):
+        task = cpVerify.CpVerifyGainTask(config=cpVerify.CpVerifyGainConfig())
+        for serial, slope in (("ITL-3800C-229", 0.00027), ("E2V-CCD250-382", 0.00046)):
+            for gainFactor, noiseFactor in ((1.0, 1.0), (1.1, 1.0), (1.0, 1.1)):
+                with self.subTest(serial=serial, gainFactor=gainFactor, noiseFactor=noiseFactor):
+                    results = task.run(
+                        self.makePtc(serial, slope, gainFactor, noiseFactor),
+                        camera=self.camera,
+                        dimensions=self.dimensions,
+                    )
+                    self.assertEqual(results.outputStats['SUCCESS'], gainFactor == noiseFactor == 1.0)
+                    self.assertEqual(len(results.outputResults), len(self.detector))
+                    for amp in self.detector:
+                        name = amp.getName()
+                        stats = results.outputStats['AMP'][name]
+                        self.assertFloatsAlmostEqual(
+                            stats['ISR_NOISE'], noiseFactor*amp.getReadNoise(), rtol=1e-6,
+                        )
+                        verify = results.outputStats['VERIFY']['AMP'][name]
+                        self.assertEqual(verify['GAIN_FROM_FLAT_PAIR'], gainFactor == 1.0)
+                        self.assertEqual(verify['ISR_NOISE'], noiseFactor == 1.0)
 
 
 class MemoryTester(lsst.utils.tests.MemoryTestCase):

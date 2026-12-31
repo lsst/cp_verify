@@ -13,6 +13,7 @@ tasks:
       connections.inputResults: "verifyGainDetResults"
       connections.outputStats: "verifyGainStats"
       connections.outputResults: "verifyGainResults"
+      mergeDimension: "detector"
       hasInputResults: true
 contracts:
   - verifyGain.connections.inputStats == verifyGainDet.connections.outputStats
