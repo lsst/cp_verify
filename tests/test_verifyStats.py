@@ -23,6 +23,8 @@ import numpy as np
 import unittest
 
 import lsst.utils.tests
+from lsst.afw.cameraGeom import ReadoutCorner
+from lsst.geom import Box2I, Extent2I, Point2I
 import lsst.ip.isr.isrMock as isrMock
 import lsst.cp.verify as cpVerify
 import lsst.ip.isr.isrFunctions as isrFunctions
@@ -180,6 +182,41 @@ class VerifyBiasTestCase(lsst.utils.tests.TestCase):
         self.assertAlmostEqual(biasStats['METADATA']['READ_NOISE_ADU']['C:0,0'], 4.25)
 
         self.assertIn(biasStats['SUCCESS'], [True, False])
+
+
+    def test_ampCorner(self):
+        """Test that the corner that is read first is measured.
+        """
+        boxSize = 15
+        config = cpVerify.CpVerifyBiasConfig()
+        config.ampCornerBoxSize = boxSize
+        task = cpVerify.CpVerifyBiasTask(config=config)
+
+        builder = self.inputExp.getDetector().rebuild()
+        corners = list(ReadoutCorner.__members__.values())
+        for i, amp in enumerate(builder.getAmplifiers()):
+            amp.setReadoutCorner(corners[i % len(corners)])
+        detector = builder.finish()
+        self.inputExp.setDetector(detector)
+        self.inputExp.mask.array[:] = 0
+        self.inputExp.image.array[:] = 0.0
+        for amp in detector:
+            bbox = amp.getBBox()
+            corner = amp.getReadoutCorner()
+            right = corner in (ReadoutCorner.LR, ReadoutCorner.UR)
+            upper = corner in (ReadoutCorner.UL, ReadoutCorner.UR)
+            box = Box2I(
+                Point2I(
+                    bbox.getEndX() - boxSize if right else bbox.getBeginX(),
+                    bbox.getEndY() - boxSize if upper else bbox.getBeginY(),
+                ),
+                Extent2I(boxSize, boxSize),
+            )
+            self.inputExp[box].image.array[:] = 1.0
+
+        results = task.run(self.inputExp, camera=self.camera, dimensions=self.dimensions)
+        for amp in detector:
+            self.assertEqual(results.outputStats['AMP'][amp.getName()]['AMP_CORNER'], 1.0)
 
 
 class VerifyDarkTestCase(lsst.utils.tests.TestCase):

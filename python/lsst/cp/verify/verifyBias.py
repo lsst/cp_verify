@@ -22,6 +22,7 @@ import numpy as np
 
 import lsst.afw.math as afwMath
 
+from lsst.afw.cameraGeom import ReadoutCorner
 from lsst.geom import Point2I, Extent2I, Box2I
 from lsst.pex.config import Field
 from lsst.ip.isr.isrFunctions import getExposureReadNoises, getExposureGains
@@ -69,8 +70,13 @@ class CpVerifyBiasTask(CpVerifyStatsTask):
             ampName = amp.getName()
 
             bbox = amp.getBBox()
-            xmin = bbox.getMaxX() - boxSize if amp.getRawFlipX() else bbox.getMinX()
-            ymin = bbox.getMaxY() - boxSize if amp.getRawFlipY() else bbox.getMinY()
+            # The amplifiers of an assembled image are not flipped, but they
+            # keep the corner that is read first.
+            corner = amp.getReadoutCorner()
+            right = corner in (ReadoutCorner.LR, ReadoutCorner.UR)
+            upper = corner in (ReadoutCorner.UL, ReadoutCorner.UR)
+            xmin = bbox.getEndX() - boxSize if right else bbox.getBeginX()
+            ymin = bbox.getEndY() - boxSize if upper else bbox.getBeginY()
             llc = Point2I(xmin, ymin)
             extent = Extent2I(boxSize, boxSize)
             cornerBox = Box2I(llc, extent)
