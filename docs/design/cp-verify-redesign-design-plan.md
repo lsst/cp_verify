@@ -173,7 +173,7 @@ The HTML is assembled outside the pipeline on purpose. It takes seconds, it has 
 
 `data/geometry.js` holds the amplifier positions and `data/epochs.js` lists the epochs, ordered by PTC calibration date. The page is plain JavaScript and SVG and loads its data with `<script>` tags, so it also works from `file://` with no internet access. It shows:
 
-- a focal-plane map and a histogram by detector type for any statistic or test, for epoch A or as B − A or B / A − 1;
+- a focal-plane map and a histogram by detector type for any statistic or test, for epoch A or as B − A or B / A − 1 (comparison histograms are centred on each detector type's median);
 - the verification table for both epochs, with changed statuses highlighted.
 
 `--data-only` adds an epoch to an existing report without recopying plots or rewriting the other pages, which are unchanged apart from an "explore" link in the navigation.

@@ -159,7 +159,7 @@ function displayed(state) {
         statusB.forEach((s, key) => s === "FAIL" && failed.add(key));
     }
     const label = state.mode === "diff" ? `${a.label}: B \u2212 A` : `${a.label}: B / A \u2212 1`;
-    return {values, label, range: null, cmap: "RdBu_r", failed, overlay: null};
+    return {values, label, range: null, cmap: "RdBu_r", failed, overlay: null, centered: true};
 }
 
 function colorRange(shown, state) {
@@ -280,38 +280,48 @@ function axes(width, height, margin, xRange, yTicks, xLabel, yLabel, yFormat) {
     return {parts, sx};
 }
 
+// Values of a map split by detector type, each sorted.
+function byDetectorType(map) {
+    const byType = {};
+    map.forEach((v, key) => {
+        if (v === null || !Number.isFinite(v)) {
+            return;
+        }
+        const type = detectorType(key.split(":")[0]);
+        byType[type] = byType[type] || [];
+        byType[type].push(v);
+    });
+    Object.values(byType).forEach((values) => values.sort((a, b) => a - b));
+    return byType;
+}
+
+// Histograms by detector type. Comparisons (shown.centered) subtract each
+// type's own median, so the spreads can be compared on one axis.
 function drawHistogram(shown, vRange) {
     const width = 600;
     const height = 360;
     const margin = {left: 56, right: 30, top: 12, bottom: 44};
     const nBins = 60;
-    const [vMin, vMax] = vRange;
     const types = [...new Set(CPV.geometry.amps.map(([det]) => detectorType(det)))].sort();
-    const histograms = [];
-    const fill = (map, dashed) => {
-        const byType = {};
-        map.forEach((v, key) => {
-            if (v === null || !Number.isFinite(v)) {
-                return;
-            }
-            const type = detectorType(key.split(":")[0]);
-            byType[type] = byType[type] || [];
-            byType[type].push(v);
-        });
-        for (const [type, values] of Object.entries(byType)) {
-            const counts = new Array(nBins).fill(0);
-            for (const v of values) {
-                const t = (Math.min(Math.max(v, vMin), vMax) - vMin)/(vMax - vMin);
-                counts[Math.min(Math.floor(t*nBins), nBins - 1)] += 1;
-            }
-            histograms.push({type, counts, dashed, n: values.length,
-                             median: percentile(values.sort((a, b) => a - b), 0.5)});
-        }
-    };
-    fill(shown.values, false);
-    if (shown.overlay) {
-        fill(shown.overlay, true);
+    const groups = [[shown.values, false]].concat(shown.overlay ? [[shown.overlay, true]] : [])
+        .flatMap(([map, dashed]) => Object.entries(byDetectorType(map)).map(([type, values]) => {
+            const median = percentile(values, 0.5);
+            return {type, dashed, median, values: shown.centered ? values.map((v) => v - median) : values};
+        }));
+    let [vMin, vMax] = vRange;
+    if (shown.centered) {
+        const all = groups.flatMap((g) => g.values).map(Math.abs).sort((a, b) => a - b);
+        const half = percentile(all, 0.98) || 1e-12;
+        [vMin, vMax] = [-half, half];
     }
+    const histograms = groups.map((s) => {
+        const counts = new Array(nBins).fill(0);
+        for (const v of s.values) {
+            const t = (Math.min(Math.max(v, vMin), vMax) - vMin)/(vMax - vMin);
+            counts[Math.min(Math.floor(t*nBins), nBins - 1)] += 1;
+        }
+        return {type: s.type, counts, dashed: s.dashed, n: s.values.length, median: s.median};
+    });
     const maxCount = Math.max(1, ...histograms.flatMap((h) => h.counts));
     const top = Math.pow(10, Math.ceil(Math.log10(maxCount*1.5)));
     const sy = (c) => height - margin.bottom - Math.log10(Math.max(c, 0.8)/0.8)/Math.log10(top/0.8)
@@ -320,7 +330,8 @@ function drawHistogram(shown, vRange) {
     for (let c = 1; c <= top; c *= 10) {
         yTicks.push([sy(c), c]);
     }
-    const {parts, sx} = axes(width, height, margin, vRange, yTicks, shown.label, "Amplifiers", String);
+    const xLabel = shown.centered ? `${shown.label}, minus median of detector type` : shown.label;
+    const {parts, sx} = axes(width, height, margin, [vMin, vMax], yTicks, xLabel, "Amplifiers", String);
     parts.unshift(`<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">`);
     histograms.forEach((h, k) => {
         const color = TYPE_COLORS[types.indexOf(h.type) % TYPE_COLORS.length];
