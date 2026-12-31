@@ -40,7 +40,7 @@ from string import Template
 import numpy as np
 from astropy.table import Table
 
-from .calibReport import TEMPLATE_DIR, navLinks
+from .calibReport import TEMPLATE_DIR, bustCache, cacheToken, navLinks
 from .labels import columnLabel
 from .plots import FOCAL_PLANE_STATS
 
@@ -225,5 +225,6 @@ def writeExplorer(outputDir, title):
         shutil.copy(os.path.join(TEMPLATE_DIR, name), outputDir)
     html = template.substitute(title=title, heading="explore", date=datetime.date.today().isoformat(),
                                nav=navLinks(plotNames, "explore"), content=content)
+    html = bustCache(html, cacheToken())
     with open(os.path.join(outputDir, "explore.html"), "w") as f:
         f.write(html)

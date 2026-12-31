@@ -3,6 +3,10 @@
 // data/epochs.js and data/<epoch>/data.js call the CPV methods below.
 "use strict";
 
+// The report adds ?v=<run> to this script's URL; pass it on to the data
+// scripts so browsers don't show cached data from an earlier run.
+const VERSION = new URL(document.currentScript.src).search;
+
 const CPV = {
     geometry: null,
     epochs: [],
@@ -22,7 +26,7 @@ const CPV = {
         }
         for (const epoch of epochs) {
             const script = document.createElement("script");
-            script.src = `data/${epoch.directory}/data.js`;
+            script.src = `data/${epoch.directory}/data.js${VERSION}`;
             script.onerror = () => {
                 setStatus(`Could not load data/${epoch.directory}/data.js.`);
                 this.done();

@@ -24,12 +24,42 @@ __all__ = ["writeReport"]
 
 import datetime
 import os
+import re
 import shutil
 from string import Template
 
 from .labels import figureCaption
 
 TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
+LOCAL_FILE = re.compile(r'((?:src|href)=")([^":?#]+\.(?:png|css|js))"')
+
+
+def bustCache(html, token):
+    """Add ``?v=token`` to the local images, stylesheets and scripts.
+
+    Rewritten reports keep the same file names, so without this a browser
+    can keep showing cached copies from an earlier run.
+
+    Parameters
+    ----------
+    html : `str`
+        Page to rewrite.
+    token : `str`
+        Value that changes on every run of the report.
+
+    Returns
+    -------
+    html : `str`
+        Page with the token appended to each local file reference.
+    """
+    return LOCAL_FILE.sub(rf'\1\2?v={token}"', html)
+
+
+def cacheToken():
+    """Return a token that changes on every run of the report."""
+    return datetime.datetime.now().strftime("%Y%m%d%H%M%S")
+
+
 FP_HALF_WIDTH = 325  # mm
 
 
@@ -144,10 +174,12 @@ def writeReport(outputDir, title, detectors, preamble=""):
         template = Template(f.read())
     shutil.copy(os.path.join(TEMPLATE_DIR, "report.css"), outputDir)
     date = datetime.date.today().isoformat()
+    token = cacheToken()
 
     def write(fileName, heading, current, content):
         html = template.substitute(title=title, heading=heading, date=date,
                                    nav=navLinks(plotNames, current), content=content)
+        html = bustCache(html, token)
         with open(os.path.join(outputDir, fileName), "w") as f:
             f.write(html)
 
