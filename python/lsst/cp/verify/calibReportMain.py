@@ -92,10 +92,11 @@ def inputCollection(butler, collection):
     """Return the calibration collection a verifyCalibs run verified.
 
     pipetask flattens chained inputs when it makes the output chain, so
-    its first input is a run inside the collection that was passed with
-    ``-i``, e.g. ``LSSTCam/calib/DM-57454/3s_40v/flat-y.20261216a``. The
-    label is the shortest parent path of that run that is a chained
-    collection containing it, e.g. ``LSSTCam/calib/DM-57454``.
+    its inputs are the runs inside the collections that were passed with
+    ``-i``. The label is the chained parent of those runs whose own runs
+    best match the inputs, e.g. ``LSSTCam/calib/DM-57454`` rather than
+    the much larger ``LSSTCam/calib`` or a sub-chain holding only some of
+    the calibrations.
 
     Parameters
     ----------
@@ -116,16 +117,19 @@ def inputCollection(butler, collection):
     inputs = [child for child in info.children if not child.startswith(f"{collection}/")]
     if not inputs:
         return collection
-    first = inputs[0]
-    parts = first.split("/")
-    for n in range(1, len(parts)):
-        parent = "/".join(parts[:n])
+    inputSet = set(inputs)
+    parents = dict.fromkeys("/".join(run.split("/")[:n]) for run in inputs
+                            for n in range(1, len(run.split("/"))))
+    best, bestScore = inputs[0], 0.0
+    for parent in parents:
         try:
-            if first in butler.collections.query(parent, flatten_chains=True):
-                return parent
+            members = set(butler.collections.query(parent, flatten_chains=True))
         except MissingCollectionError:
             continue
-    return first
+        score = len(members & inputSet)/len(members | inputSet)
+        if score > bestScore:
+            best, bestScore = parent, score
+    return best
 
 
 def getOptional(butler, datasetType, instrument, collection):
