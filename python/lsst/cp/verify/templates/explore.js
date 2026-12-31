@@ -106,9 +106,10 @@ function series(epoch, name) {
     if (epoch.statistics[name]) {
         return {...epoch.statistics[name], status: null};
     }
-    if (epoch.tests[name]) {
-        return {label: epoch.tests[name].label, values: epoch.tests[name].values,
-                status: epoch.tests[name].status, range: null, cmap: "viridis"};
+    const test = epoch.tests[name];
+    if (test) {
+        return {label: `${test.id || ""} ${name}: ${test.label}`, values: test.values, status: test.status,
+                range: null, cmap: "viridis"};
     }
     return null;
 }
@@ -428,6 +429,19 @@ function drawTrend(state) {
     return parts.join("");
 }
 
+function badge(status) {
+    return status ? `<span class="badge ${status.toLowerCase()}">${status.replace("_", " ")}</span>` : "";
+}
+
+function measuredCells(r, first) {
+    const start = first ? ' class="num start"' : ' class="num"';
+    if (!r || r.status === "NOT_RUN") {
+        return `<td${start}></td><td class="num"></td><td class="num"></td><td>${r ? badge(r.status) : ""}</td>`;
+    }
+    return `<td${start}>${fmt(r.median)} &plusmn; ${fmt(r.scatter)}</td><td class="num">${fmt(r.worst)}</td>`
+        + `<td class="num">${r.nFail} / ${r.nTotal}</td><td>${badge(r.status)}</td>`;
+}
+
 function drawTests(state) {
     const a = CPV.data[state.epochA];
     const b = CPV.data[state.epochB];
@@ -435,22 +449,22 @@ function drawTests(state) {
         return "<p class=\"explore-note\">No verifyCalibStats for this collection.</p>";
     }
     const rowsB = new Map((b ? b.table : []).map((r) => [r.test, r]));
-    const measured = (r) => (r && r.status !== "NOT_RUN"
-        ? `${fmt(r.median)} &plusmn; ${fmt(r.scatter)} (worst ${fmt(r.worst)}); ${r.nFail} of ${r.nTotal} fail`
-        : "");
-    const header = `<tr><th>Calibration</th><th>Test</th><th>Requirement</th><th>${state.epochA}</th>`
-        + `<th>Status</th>${b ? `<th>${state.epochB}</th><th>Status</th>` : ""}</tr>`;
+    const names = shortLabels(b ? [state.epochA, state.epochB] : [state.epochA]);
+    const group = (name) => `<th class="group" colspan="4" title="${name}">${name}</th>`;
+    const sub = "<th class=\"start\">Median &plusmn; scatter</th><th>Worst</th><th>Failing</th><th>Status</th>";
+    const header = `<thead><tr><th colspan="4"></th>${group(names[0])}${b ? group(names[1]) : ""}</tr>`
+        + `<tr><th>ID</th><th>Calibration</th><th>Test</th><th>Requirement</th>${sub}${b ? sub : ""}</tr></thead>`;
     const body = a.table.map((r) => {
         const rb = rowsB.get(r.test);
         const changed = b && rb && rb.status !== r.status;
         const cls = r.status === "FAIL" || (rb && rb.status === "FAIL") ? "fail"
-            : changed ? "changed" : r.status === "NOT_RUN" ? "not_run" : "";
+            : changed ? "changed" : r.status === "NOT_RUN" && (!rb || rb.status === "NOT_RUN") ? "not_run" : "";
         const requirement = r.comparison ? `${r.comparison} ${fmt(r.threshold)}` : "";
-        return `<tr class="${cls}" title="${r.description}"><td>${r.calib}</td><td>${r.test}</td>`
-            + `<td>${requirement}</td><td>${measured(r)}</td><td>${r.status}</td>`
-            + `${b ? `<td>${measured(rb)}</td><td>${rb ? rb.status : ""}</td>` : ""}</tr>`;
+        return `<tr class="${cls}" title="${r.description}"><td>${r.id || ""}</td><td>${r.calib}</td>`
+            + `<td class="code">${r.test}</td><td>${requirement}</td>${measuredCells(r, true)}`
+            + `${b ? measuredCells(rb, true) : ""}</tr>`;
     }).join("");
-    return `<table class="stats">${header}${body}</table>`;
+    return `<div class="table-wrap"><table class="stats">${header}<tbody>${body}</tbody></table></div>`;
 }
 
 function state() {
@@ -497,27 +511,39 @@ function init() {
     document.getElementById("epochB").innerHTML = option("", "none", true)
         + labels.map((l) => option(l, l, false)).join("");
 
-    const statistics = new Map();
+    // Statistics grouped by the calibration they come from, one entry per
+    // label; tests listed by their ID.
+    const groups = new Map();
     const tests = new Map();
     for (const label of labels) {
         for (const [name, s] of Object.entries(CPV.data[label].statistics)) {
-            statistics.set(name, s.label);
+            const group = groups.get(s.group) || new Map();
+            if (![...group.values()].includes(s.label) || group.has(name)) {
+                group.set(name, s.label);
+            }
+            groups.set(s.group, group);
         }
         for (const [name, t] of Object.entries(CPV.data[label].tests)) {
-            tests.set(name, t.label);
+            tests.set(name, t);
         }
     }
-    const names = (map) => [...map.keys()].sort();
-    document.getElementById("statistic").innerHTML =
-        `<optgroup label="Calibration statistics">${names(statistics).map((n) =>
-            option(n, n === statistics.get(n) ? n : `${n} (${statistics.get(n)})`, n === "ptc_gain")).join("")}`
-        + `</optgroup><optgroup label="Verification tests">${names(tests).map((n) =>
-            option(n, n, false)).join("")}</optgroup>`;
+    const order = ["ptc", "linearizer", "cti", "bias", "dark", "flat", "defects", "crosstalk",
+                   "electroBfDistortionMatrix"];
+    const rank = (g) => (order.includes(g) ? order.indexOf(g) : order.length);
+    const statisticGroups = [...groups.keys()].sort((x, y) => rank(x) - rank(y) || x.localeCompare(y))
+        .map((g) => `<optgroup label="${g}">${[...groups.get(g).entries()]
+            .sort((x, y) => x[0].localeCompare(y[0]))
+            .map(([name, text]) => option(name, text, name === "ptc_gain")).join("")}</optgroup>`);
+    const testId = (t) => t.id || "";
+    const testOptions = [...tests.entries()]
+        .sort((x, y) => testId(x[1]).localeCompare(testId(y[1]), undefined, {numeric: true}))
+        .map(([name, t]) => `<option value="${name}" title="${t.label}">${testId(t)} ${name}</option>`).join("");
+    document.getElementById("statistic").innerHTML = statisticGroups.join("")
+        + `<optgroup label="Verification tests">${testOptions}</optgroup>`;
 
     for (const id of ["epochA", "epochB", "statistic", "mode"]) {
         document.getElementById(id).addEventListener("change", render);
     }
-    setStatus(`${labels.length} collection${labels.length > 1 ? "s" : ""} loaded. `
-              + "Hover over an amplifier for its value; failing amplifiers are outlined in red.");
+    setStatus(`${labels.length} collection${labels.length > 1 ? "s" : ""} loaded from data/.`);
     render();
 }

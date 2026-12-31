@@ -41,13 +41,14 @@ import numpy as np
 from astropy.table import Table
 
 from .calibReport import TEMPLATE_DIR, navLinks
+from .labels import columnLabel
 from .plots import FOCAL_PLANE_STATS
 
 
-def _plainLabel(label):
-    """Turn a matplotlib mathtext label into plain text for HTML."""
-    label = label.replace("$^2$", "\u00b2").replace("^2", "\u00b2")
-    return re.sub(r"_\{(\w+)\}", r"\1", label).replace("$", "").replace("\\", "")
+def _group(name):
+    """Return the calibration dataset type a statistic comes from."""
+    calib = name.split("_")[0]
+    return "electroBfDistortionMatrix" if calib == "ebf" else calib
 
 
 def _values(array):
@@ -115,12 +116,12 @@ def writeEpochData(outputDir, label, collection, summary, stats=None, thresholds
     scalars = [name for name in summary.colnames
                if summary[name].ndim == 1 and summary[name].dtype.kind in "fiub"
                and name not in ("detector",)]
-    statistics = {name: {"label": name, "range": None, "cmap": "viridis",
-                         "values": _values(summary[name])} for name in scalars}
-    for name, (axisLabel, vRange, cmap, values) in FOCAL_PLANE_STATS.items():
+    statistics = {name: {"label": columnLabel(name), "group": _group(name), "range": None,
+                         "cmap": "viridis", "values": _values(summary[name])} for name in scalars}
+    for name, (_, vRange, cmap, values) in FOCAL_PLANE_STATS.items():
         try:
-            statistics[name] = {"label": _plainLabel(axisLabel), "range": vRange, "cmap": cmap,
-                                "values": _values(values(summary))}
+            statistics[name] = {"label": columnLabel(name), "group": _group(name), "range": vRange,
+                                "cmap": cmap, "values": _values(values(summary))}
         except KeyError:
             continue
 
@@ -154,8 +155,10 @@ def writeEpochData(outputDir, label, collection, summary, stats=None, thresholds
                 if i is not None:
                     values[i] = row["value"]
                     status[i] = str(row["status"])
-            description = (thresholds or {}).get(str(test), {}).get("description", str(test))
-            payload["tests"][str(test)] = {"label": description, "values": _values(values), "status": status}
+            spec = (thresholds or {}).get(str(test), {})
+            payload["tests"][str(test)] = {"label": spec.get("description", str(test)),
+                                           "id": spec.get("id", ""), "values": _values(values),
+                                           "status": status}
         for row in stats[stats["level"] == "focalPlane"]:
             test = str(row["test"])
             payload["table"].append({
@@ -165,6 +168,7 @@ def writeEpochData(outputDir, label, collection, summary, stats=None, thresholds
                 "median": _values([row["median"]])[0], "scatter": _values([row["scatter"]])[0],
                 "worst": _values([row["worst"]])[0], "nFail": int(row["nFail"]), "nTotal": int(row["nTotal"]),
                 "description": (thresholds or {}).get(test, {}).get("description", ""),
+                "id": (thresholds or {}).get(test, {}).get("id", ""),
             })
         statsPath = os.path.join(directory, "verifyCalibStats.parq")
         Table(stats, meta={"collection": collection}).write(statsPath, overwrite=True)

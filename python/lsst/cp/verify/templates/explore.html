@@ -1,18 +1,34 @@
-<div class="explore-controls">
-    <label>Collection A <select id="epochA"></select></label>
-    <label>Collection B <select id="epochB"></select></label>
-    <label>Statistic <select id="statistic"></select></label>
-    <label>Show <select id="mode">
+<p class="lede">Per-amplifier calibration statistics and verification results for each verified calibration
+collection in this report. Choose a collection and a statistic; choose a second collection to compare the two.</p>
+<div class="toolbar">
+    <div class="field"><label for="epochA">Collection A</label><select id="epochA"></select></div>
+    <div class="field"><label for="epochB">Collection B</label><select id="epochB"></select></div>
+    <div class="field wide"><label for="statistic">Statistic</label><select id="statistic"></select></div>
+    <div class="field narrow"><label for="mode">Show</label><select id="mode">
         <option value="A">A</option>
         <option value="diff">B &minus; A</option>
         <option value="ratio">B / A &minus; 1</option>
-    </select></label>
+    </select></div>
 </div>
-<p id="explore-status" class="explore-note">Loading statistics&hellip;</p>
+<p id="explore-status" class="status-line">Loading statistics&hellip;</p>
 <div class="explore-grid">
-    <figure class="explore-panel"><figcaption id="map-caption"></figcaption><div id="map"></div></figure>
-    <figure class="explore-panel"><figcaption>Histogram by detector type</figcaption><div id="histogram"></div></figure>
-    <figure class="explore-panel"><figcaption>Median and 5&ndash;95% range across collections</figcaption><div id="trend"></div></figure>
+    <figure class="panel wide">
+        <h3 id="map-caption">Focal plane</h3>
+        <p class="panel-note">Hover over a detector to see its name and each amplifier&rsquo;s value.
+        Failing amplifiers are outlined in red.</p>
+        <div id="map"></div>
+    </figure>
+    <figure class="panel">
+        <h3>Distribution by detector type</h3>
+        <p class="panel-note">Collection A solid; collection B dashed when shown alongside A.</p>
+        <div id="histogram"></div>
+    </figure>
+    <figure class="panel">
+        <h3>Trend across collections</h3>
+        <p class="panel-note">Median (points) and 5&ndash;95% range (band) per detector type, ordered by PTC
+        calibration date.</p>
+        <div id="trend"></div>
+    </figure>
 </div>
 <h3>Verification tests</h3>
 <div id="tests"></div>

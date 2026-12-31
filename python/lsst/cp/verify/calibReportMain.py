@@ -49,7 +49,7 @@ from lsst.resources import ResourcePath
 from .calibReport import writeReport
 from .calibReportData import writeEpochData, writeEpochIndex, writeExplorer, writeGeometry
 from .calibSummary import KEEP_META
-from .compare import comparisonFigure, statsTableHtml, statusChanges, trendFigure
+from .compare import comparisonFigure, statsTableHtml, statusBadge, statusChanges, trendFigure
 from .plots import FOCAL_PLANE_STATS, focalPlaneExtent
 from .thresholds import loadThresholds
 
@@ -169,7 +169,11 @@ def main():
     summaryA, statsA = summaries[0], statsList[0]
     copyPlots(butler, collectionA, camera, output)
 
-    preamble = statsTableHtml(statsA) if statsA is not None else ""
+    preamble = (f'<p class="lede">Reference collection <strong>{html.escape(labelA)}</strong>, '
+                f'verified in {html.escape(collectionA)}. The interactive explore page compares any '
+                f'two collections in this report.</p>')
+    if statsA is not None:
+        preamble += "<h3>Verification tests</h3>" + statsTableHtml(statsA, thresholds)
     for (labelB, _), summaryB, statsB in zip(runs[1:], summaries[1:], statsList[1:]):
         tag = re.sub(r"\W", "_", labelB)
         for name in FOCAL_PLANE_STATS:
@@ -180,12 +184,15 @@ def main():
             fig.savefig(os.path.join(summaryDir, f"{name}_minus_{tag}.png"), dpi=100, bbox_inches="tight")
         if statsA is not None and statsB is not None:
             changes = statusChanges(statsA, statsB)
-            rows = "".join(f"<tr><td>{html.escape(r['test'])}</td><td>{r['detector']}</td>"
-                           f"<td>{r['amplifier']}</td><td>{r['status_A']}</td><td>{r['status_B']}</td></tr>"
+            rows = "".join(f'<tr><td class="code">{html.escape(r["test"])}</td>'
+                           f'<td>{camera[int(r["detector"])].getName()} ({r["detector"]})</td>'
+                           f'<td>{r["amplifier"]}</td><td>{statusBadge(r["status_A"])}</td>'
+                           f'<td>{statusBadge(r["status_B"])}</td></tr>'
                            for r in changes)
             preamble += (f"<h3>Status changes, {html.escape(labelA)} to {html.escape(labelB)}</h3>"
-                         f"<table class=\"stats\"><tr><th>Test</th><th>Detector</th><th>Amplifier</th>"
-                         f"<th>{html.escape(labelA)}</th><th>{html.escape(labelB)}</th></tr>{rows}</table>")
+                         '<div class="table-wrap"><table class="stats"><thead><tr><th>Test</th>'
+                         f"<th>Detector</th><th>Amplifier</th><th>{html.escape(labelA)}</th>"
+                         f"<th>{html.escape(labelB)}</th></tr></thead><tbody>{rows}</tbody></table></div>")
 
     if len(runs) > 2:
         for name in FOCAL_PLANE_STATS:

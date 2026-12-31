@@ -21,7 +21,7 @@
 """Compare calibration summaries and verification statistics between
 collections."""
 
-__all__ = ["comparisonFigure", "statusChanges", "statsTableHtml", "trendFigure"]
+__all__ = ["comparisonFigure", "statusBadge", "statusChanges", "statsTableHtml", "trendFigure"]
 
 import html
 
@@ -114,13 +114,21 @@ def trendFigure(summaries, labels, name):
     return fig
 
 
-def statsTableHtml(stats):
+def statusBadge(status):
+    """Return a status as an HTML badge."""
+    status = str(status)
+    return f'<span class="badge {status.lower()}">{status.replace("_", " ")}</span>' if status else ""
+
+
+def statsTableHtml(stats, thresholds=None):
     """Render the focal-plane rows of ``verifyCalibStats`` as HTML.
 
     Parameters
     ----------
     stats : `astropy.table.Table`
         ``verifyCalibStats``.
+    thresholds : `dict` [`str`, `dict`], optional
+        Test definitions, for the test IDs and descriptions.
 
     Returns
     -------
@@ -128,19 +136,26 @@ def statsTableHtml(stats):
         An HTML table in the layout of RTN-117
         ``tab:verification_tests``.
     """
+    thresholds = thresholds or {}
     rows = stats[stats["level"] == "focalPlane"]
     rows = rows[np.isin(rows["status"], ["PASS", "FAIL", "INFO", "NOT_RUN"])]
     body = []
     for row in rows:
+        spec = thresholds.get(str(row["test"]), {})
         if row["status"] == "NOT_RUN":
-            measured = ""
+            measured = '<td class="num"></td><td class="num"></td><td class="num"></td>'
         else:
-            measured = (f"{row['median']:.3g} &plusmn; {row['scatter']:.2g} (worst {row['worst']:.3g}); "
-                        f"{row['nFail']} of {row['nTotal']} fail")
+            measured = (f'<td class="num">{row["median"]:.4g} &plusmn; {row["scatter"]:.2g}</td>'
+                        f'<td class="num">{row["worst"]:.4g}</td>'
+                        f'<td class="num">{row["nFail"]} / {row["nTotal"]}</td>')
         requirement = "" if not row["comparison"] else f"{row['comparison']} {row['threshold']:.3g}"
-        body.append(f"<tr class=\"{row['status'].lower()}\"><td>{html.escape(row['calib'])}</td>"
-                    f"<td>{html.escape(row['test'])}</td><td>{requirement}</td><td>{measured}</td>"
-                    f"<td>{row['status']}</td></tr>")
-    header = ("<tr><th>Calibration</th><th>Test</th><th>Requirement</th><th>Measured</th>"
-              "<th>Status</th></tr>")
-    return f"<table class=\"stats\">{header}{''.join(body)}</table>"
+        status = str(row["status"])
+        cls = {"FAIL": "fail", "NOT_RUN": "not_run"}.get(status, "")
+        body.append(f'<tr class="{cls}" title="{html.escape(spec.get("description", ""))}">'
+                    f'<td>{spec.get("id", "")}</td><td>{html.escape(str(row["calib"]))}</td>'
+                    f'<td class="code">{html.escape(str(row["test"]))}</td><td>{requirement}</td>'
+                    f'{measured}<td>{statusBadge(status)}</td></tr>')
+    header = ("<thead><tr><th>ID</th><th>Calibration</th><th>Test</th><th>Requirement</th>"
+              "<th>Median &plusmn; scatter</th><th>Worst</th><th>Failing</th><th>Status</th></tr></thead>")
+    table = f'<table class="stats">{header}<tbody>{"".join(body)}</tbody></table>'
+    return f'<div class="table-wrap">{table}</div>'

@@ -72,7 +72,9 @@ class CalibReportDataTestCase(lsst.utils.tests.TestCase):
             data = readJs(os.path.join(outputDir, "data", "late_epoch", "data.js"), "addEpoch")
             self.assertEqual(data["statistics"]["ptc_gain"]["values"], [1.5, None])
             self.assertNotIn("ptc_aMatrix", data["statistics"])
-            self.assertEqual(data["statistics"]["ptc_turnoff"]["label"], "PTC turnoff (electron)")
+            turnoffLabel = "ptc.ptcTurnoff \u00b7 ptc.gain (e\u207b)"
+            self.assertEqual(data["statistics"]["ptc_turnoff"]["label"], turnoffLabel)
+            self.assertEqual(data["statistics"]["ptc_gain"]["group"], "ptc")
             self.assertEqual(data["tests"]["ptc_turnoff"]["status"], ["", "PASS"])
             self.assertEqual(data["table"][0]["nTotal"], 1)
             geometry = readJs(os.path.join(outputDir, "data", "geometry.js"), "setGeometry")

@@ -27,6 +27,8 @@ import os
 import shutil
 from string import Template
 
+from .labels import figureCaption
+
 TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
 FP_HALF_WIDTH = 325  # mm
 
@@ -52,12 +54,14 @@ def navLinks(plotNames, current):
 
 
 def summaryContent(summaryImages):
+    if not summaryImages:
+        return ""
     cards = "\n".join(
-        f'<figure><figcaption>{label(name)}</figcaption>'
-        f'<a href="{path}" target="_blank"><img src="{path}" alt="{label(name)}"></a></figure>'
+        f'<figure><figcaption>{figureCaption(name)}</figcaption>'
+        f'<a href="{path}" target="_blank"><img src="{path}" alt="{figureCaption(name)}"></a></figure>'
         for name, path in summaryImages
     )
-    return f'<div class="summary">{cards}</div>'
+    return f'<h3>Focal-plane maps</h3><div class="summary">{cards}</div>'
 
 
 def placement(x0, y0, x1, y1):
