@@ -89,13 +89,14 @@ def makePublic(outputDir):
 
 
 def inputCollection(butler, collection):
-    """Return the calibration collection a verifyCalibs run verified.
+    """Return the ticket collection a verifyCalibs run verified.
 
-    pipetask flattens chained inputs when it makes the output chain, so
-    its inputs are the runs inside the collections that were passed with
-    ``-i``. The label is the chained parent of those runs whose own runs
-    best match the inputs, e.g. ``LSSTCam/calib/DM-57454`` rather than
-    the much larger ``LSSTCam/calib`` or a sub-chain holding only some of
+    Following DMTN-101, the generation runs are chained into a ticket
+    collection (e.g. ``LSSTCam/calib/DM-57454``), which is verified and
+    later chained into ``LSSTCam/calib``. pipetask flattens chained
+    inputs when it makes the output chain, so the ticket collection is
+    found as the collection whose runs best match the inputs: not the
+    much larger ``LSSTCam/calib``, nor a sub-chain holding only some of
     the calibrations.
 
     Parameters
@@ -117,9 +118,9 @@ def inputCollection(butler, collection):
     inputs = [child for child in info.children if not child.startswith(f"{collection}/")]
     if not inputs:
         return collection
-    inputSet = set(inputs)
-    parents = dict.fromkeys("/".join(run.split("/")[:n]) for run in inputs
-                            for n in range(1, len(run.split("/"))))
+    inputSet = set(butler.collections.query(inputs, flatten_chains=True))
+    parents = dict.fromkeys("/".join(name.split("/")[:n]) for name in inputs
+                            for n in range(1, len(name.split("/")) + 1))
     best, bestScore = inputs[0], 0.0
     for parent in parents:
         try:
