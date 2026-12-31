@@ -23,6 +23,7 @@ import numpy as np
 import unittest
 
 import lsst.utils.tests
+import lsst.afw.table as afwTable
 from lsst.afw.cameraGeom import ReadoutCorner
 from lsst.geom import Box2I, Extent2I, Point2I
 import lsst.ip.isr.isrMock as isrMock
@@ -217,6 +218,56 @@ class VerifyBiasTestCase(lsst.utils.tests.TestCase):
         results = task.run(self.inputExp, camera=self.camera, dimensions=self.dimensions)
         for amp in detector:
             self.assertEqual(results.outputStats['AMP'][amp.getName()]['AMP_CORNER'], 1.0)
+
+
+class VerifyBfkTestCase(lsst.utils.tests.TestCase):
+    """Unit test for stats code - brighter-fatter kernel cases."""
+
+    def makeCatalog(self, nSource):
+        """Make a catalog of sources with fluxes, positions and sizes."""
+        schema = afwTable.SourceTable.makeMinimalSchema()
+        for name in ("c_x", "c_y", "f_instFlux", "f_instFluxErr"):
+            schema.addField(name, type="D")
+        schema.addField("f_flag", type="Flag")
+        for name in ("xx", "yy"):
+            schema.addField(f"ext_shapeHSM_HsmSourceMoments_{name}", type="D")
+        schema.getAliasMap().set("slot_Centroid", "c")
+        schema.getAliasMap().set("slot_PsfFlux", "f")
+
+        catalog = afwTable.SourceCatalog(schema)
+        catalog.resize(nSource)
+        flux = np.linspace(1e4, 3e5, nSource)
+        catalog["c_x"] = 50.0*np.arange(nSource)
+        catalog["c_y"] = 50.0*np.arange(nSource)
+        catalog["f_instFlux"] = flux
+        catalog["f_instFluxErr"] = np.sqrt(flux)
+        return catalog, flux
+
+    def test_repackStats(self):
+        """Test the verification and its table, with and without matches."""
+        task = cpVerify.CpVerifyBfkTask()
+        for nSource in (0, 20):
+            with self.subTest(nSource=nSource):
+                corrected, flux = self.makeCatalog(nSource)
+                uncorrected, _ = self.makeCatalog(nSource)
+                for name in ("xx", "yy"):
+                    corrected[f"ext_shapeHSM_HsmSourceMoments_{name}"] = 4.0
+                    uncorrected[f"ext_shapeHSM_HsmSourceMoments_{name}"] = 4.0*(1 + 1e-7*flux)
+
+                stats = {"CATALOG": task.catalogStatistics(None, corrected, uncorrected, None)}
+                stats["VERIFY"], success = task.verify(None, stats)
+                self.assertEqual(stats["CATALOG"]["NUM_MATCHES"], nSource)
+                self.assertTrue(success)
+
+                rows, matrix = task.repackStats(stats, {"instrument": "fakeCam", "detector": 20})
+                self.assertIsNone(matrix)
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["detector"], 20)
+                self.assertEqual(rows[0]["amplifier"], "detector")
+                stage = task.config.stageName
+                self.assertEqual(rows[0][f"{stage}_NUM_MATCHES"], nSource)
+                self.assertEqual(rows[0][f"{stage}_VERIFY_NUM_MATCHES"], nSource > 10)
+                self.assertEqual(rows[0][f"{stage}_VERIFY_BRIGHT_SLOPE"], nSource > 10)
 
 
 class VerifyDarkTestCase(lsst.utils.tests.TestCase):

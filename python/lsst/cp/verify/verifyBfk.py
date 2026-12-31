@@ -234,7 +234,7 @@ class CpVerifyBfkTask(CpVerifyStatsTask):
         catalogVerify['BRIGHT_SLOPE'] = False
         catalogVerify['NUM_MATCHES'] = False
         # These values need justification.
-        if catStats['FIT_SUCCESS'] and catStats['BRIGHT_SLOPE'] < -0.5:
+        if catStats.get('FIT_SUCCESS', False) and catStats['BRIGHT_SLOPE'] < -0.5:
             catalogVerify['BRIGHT_SLOPE'] = True
         if catStats['NUM_MATCHES'] > 10:
             catalogVerify['NUM_MATCHES'] = True
@@ -245,26 +245,20 @@ class CpVerifyBfkTask(CpVerifyStatsTask):
 
     def repackStats(self, statisticsDict, dimensions):
         # docstring inherited
-        rows = {}
-        rowList = []
-        matrixRowList = None
-
-        rowBase = {
+        # The catalog of a detector is not divided into amplifiers.
+        row = {
             "instrument": dimensions["instrument"],
             "detector": dimensions["detector"],
+            "amplifier": "detector",
         }
 
-        # CAT results
-        for ampName, stats in statisticsDict["CAT"].items():
-            rows[ampName] = {}
-            rows[ampName].update(rowBase)
-            rows[ampName]["amplifier"] = ampName
-            for key, value in stats.items():
-                rows["ampName"][f"{self.config.stageName}_{key}"] = value
-                rows["ampName"][f"{self.config.stageName}_VERIFY_{key}"] = value
+        # CATALOG results, without the lists of all matches.
+        for key, value in statisticsDict["CATALOG"].items():
+            if np.isscalar(value):
+                row[f"{self.config.stageName}_{key}"] = value
 
-        # pack final list
-        for ampName, stats in rows.items():
-            rowList.append(stats)
+        # VERIFY results
+        for key, value in statisticsDict["VERIFY"]["CATALOG"].items():
+            row[f"{self.config.stageName}_VERIFY_{key}"] = value
 
-        return rowList, matrixRowList
+        return [row], None
