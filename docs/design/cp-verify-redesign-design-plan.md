@@ -176,7 +176,9 @@ The HTML is assembled outside the pipeline on purpose. It takes seconds, it has 
 - a focal-plane map and a histogram by detector type for any statistic or test, for epoch A or as B − A or B / A − 1;
 - the verification table for both epochs, with changed statuses highlighted.
 
-`--data-only` adds an epoch to an existing report without recopying plots or rewriting the other pages, which are unchanged apart from an "explore" link in the navigation.
+Clicking a detector on the map opens `detector.html?det=<id>&a=<collection>&b=<collection>`. It shows that detector's failing amplifiers per test and every detail figure (`verifyCalibDetail_*`) for collection A, with collection B's figure beside it when one is chosen. Each collection's detail figures are copied to `data/<collection>/detail/<plot>/<detector>.png`; the per-plot focal-plane pages read the reference collection's copies, so nothing is stored twice. Together with the explore page, this covers what the old "summary" and "detailed" reports showed, so it can replace them.
+
+`--data-only` adds an epoch (its statistics and detail figures) to an existing report without rewriting the summary or per-plot pages.
 
 ### 4. Calibrated PTC: `verifyPtcCalibrated` (Feature 3)
 

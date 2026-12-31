@@ -48,6 +48,18 @@ class CalibReportTestCase(lsst.utils.tests.TestCase):
             self.assertIn("R22-S11 (94)", html)
             self.assertIn('class="raft e2v"', html)
             self.assertIn('class="raft itl"', html)
+
+    def testWriteReportDetailDir(self):
+        with tempfile.TemporaryDirectory() as outputDir:
+            path = os.path.join(outputDir, "data", "DM-1", "detail", "ptc_curve", "R22_S11.png")
+            os.makedirs(os.path.dirname(path))
+            open(path, "w").close()
+            detectors = {"R22_S11": (94, "E2V", (-20.0, -20.0, 20.0, 20.0))}
+            writeReport(outputDir, "LSSTCam/calib/DM-1", detectors, detailDir="data/DM-1/detail")
+            with open(os.path.join(outputDir, "ptc_curve.html")) as f:
+                self.assertIn("data/DM-1/detail/ptc_curve/R22_S11.png", f.read())
+            with open(os.path.join(outputDir, "index.html")) as f:
+                self.assertIn('href="ptc_curve.html', f.read())
             self.assertTrue(os.path.exists(os.path.join(outputDir, "report.css")))
 
 

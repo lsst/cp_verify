@@ -63,6 +63,9 @@ class CalibReportDataTestCase(lsst.utils.tests.TestCase):
         with tempfile.TemporaryDirectory() as outputDir:
             amps = [(1, "C00", 0, 0, 1, 2), (1, "C01", 1, 0, 2, 2)]
             writeGeometry(outputDir, amps, {1: ("R22_S11", "E2V")})
+            detail = os.path.join(outputDir, "data", "late_epoch", "detail", "ptc_curve")
+            os.makedirs(detail)
+            open(os.path.join(detail, "R22_S11.png"), "w").close()
             writeEpochData(outputDir, "late/epoch", "u/late", makeSummary(1.5, "2026-01-21"), stats)
             writeEpochData(outputDir, "early", "u/early", makeSummary(1.4, "2025-07-03"))
             epochs = writeEpochIndex(outputDir)
@@ -77,9 +80,12 @@ class CalibReportDataTestCase(lsst.utils.tests.TestCase):
             self.assertEqual(data["statistics"]["ptc_gain"]["group"], "ptc")
             self.assertEqual(data["tests"]["ptc_turnoff"]["status"], ["", "PASS"])
             self.assertEqual(data["table"][0]["nTotal"], 1)
+            self.assertEqual(data["detailPlots"], {"ptc_curve": ["R22_S11"]})
+            early = readJs(os.path.join(outputDir, "data", "early", "data.js"), "addEpoch")
+            self.assertEqual(early["detailPlots"], {})
             geometry = readJs(os.path.join(outputDir, "data", "geometry.js"), "setGeometry")
             self.assertEqual(geometry["detectors"]["1"], ["R22_S11", "E2V"])
-            for name in ("explore.html", "explore.js", "report.css",
+            for name in ("explore.html", "detector.html", "explore.js", "report.css",
                          "data/late_epoch/verifyCalibStats.parq",
                          "data/early/verifyCalibSummaryScalars.parq"):
                 self.assertTrue(os.path.exists(os.path.join(outputDir, name)), msg=name)

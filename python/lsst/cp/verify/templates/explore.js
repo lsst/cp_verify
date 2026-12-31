@@ -1,5 +1,6 @@
-// Plot the calibration statistics copied into data/ by cpv_calib_report.
-// No server or external library is needed: data/geometry.js,
+// Plot the calibration statistics copied into data/ by cpv_calib_report,
+// on explore.html (focal plane) and detector.html (one detector's detail
+// figures). No server or external library is needed: data/geometry.js,
 // data/epochs.js and data/<epoch>/data.js call the CPV methods below.
 "use strict";
 
@@ -43,7 +44,7 @@ const CPV = {
     done() {
         this.pending -= 1;
         if (this.pending === 0) {
-            init();
+            (document.getElementById("detector-view") ? initDetector : initExplore)();
         }
     },
 };
@@ -259,6 +260,21 @@ function attachHover(container) {
         box.setAttribute("visibility", "hidden");
         label.setAttribute("visibility", "hidden");
     };
+    container.onclick = (event) => {
+        const det = event.target.dataset ? event.target.dataset.det : undefined;
+        if (det !== undefined) {
+            const s = state();
+            window.location.href = detectorUrl(det, s.epochA, s.epochB);
+        }
+    };
+}
+
+function detectorUrl(det, epochA, epochB) {
+    const params = new URLSearchParams({det, a: epochA});
+    if (epochB) {
+        params.set("b", epochB);
+    }
+    return `detector.html?${params}`;
 }
 
 function axes(width, height, margin, xRange, yTicks, xLabel, yLabel, yFormat) {
@@ -424,7 +440,7 @@ function option(value, text, selected) {
     return `<option value="${value}"${selected ? " selected" : ""}>${text}</option>`;
 }
 
-function init() {
+function initExplore() {
     const labels = CPV.epochs.map((e) => e.label).filter((label) => CPV.data[label]);
     if (!labels.length) {
         return;
@@ -469,4 +485,113 @@ function init() {
     }
     setStatus(`${labels.length} collection${labels.length > 1 ? "s" : ""} loaded from data/.`);
     render();
+}
+
+// detector.html: the detail figures of one detector for collection A, and
+// collection B alongside when chosen, with the tests it fails.
+
+function detectorName(det) {
+    return (CPV.geometry.detectors[String(det)] || [String(det)])[0];
+}
+
+function failingAmps(epoch, det) {
+    const failing = new Map();
+    if (!epoch) {
+        return failing;
+    }
+    for (const [name, test] of Object.entries(epoch.tests)) {
+        const amps = epoch.detector.flatMap((d, i) =>
+            (String(d) === String(det) && test.status[i] === "FAIL" ? [epoch.amplifier[i]] : []));
+        if (amps.length) {
+            failing.set(name, {id: test.id || "", label: test.label, amps});
+        }
+    }
+    return failing;
+}
+
+function drawFailures(det, epochA, epochB) {
+    const a = failingAmps(CPV.data[epochA], det);
+    const b = failingAmps(CPV.data[epochB], det);
+    const names = [...new Set([...a.keys(), ...b.keys()])]
+        .sort((x, y) => (a.get(x) || b.get(x)).id.localeCompare((a.get(y) || b.get(y)).id, undefined,
+                                                                 {numeric: true}));
+    if (!names.length) {
+        return "<p class=\"explore-note\">No failing amplifiers on this detector.</p>";
+    }
+    const labels = shortLabels(epochB ? [epochA, epochB] : [epochA]);
+    const cell = (f) => `<td>${f ? f.amps.join(", ") : ""}</td>`;
+    const rows = names.map((name) => {
+        const t = a.get(name) || b.get(name);
+        return `<tr title="${t.label}"><td>${t.id}</td><td class="code">${name}</td>${cell(a.get(name))}`
+            + `${epochB ? cell(b.get(name)) : ""}</tr>`;
+    }).join("");
+    const head = `<th>ID</th><th>Test</th><th>${labels[0]}</th>${epochB ? `<th>${labels[1]}</th>` : ""}`;
+    return `<div class="table-wrap"><table class="stats"><thead><tr>${head}</tr></thead>`
+        + `<tbody>${rows}</tbody></table></div>`;
+}
+
+function detailImage(epochLabel, plot, det) {
+    const epoch = CPV.data[epochLabel];
+    const name = detectorName(det);
+    if (!epoch || !(epoch.detailPlots[plot] || []).includes(name)) {
+        return "<div class=\"detail-missing\">Not available</div>";
+    }
+    const path = `data/${epoch.directory}/detail/${plot}/${name}.png${VERSION}`;
+    return `<a href="${path}" target="_blank"><img src="${path}" loading="lazy" alt="${plot} ${name}"></a>`;
+}
+
+function drawDetails(det, epochA, epochB) {
+    const plots = [...new Set([epochA, epochB].filter((e) => CPV.data[e])
+        .flatMap((e) => Object.keys(CPV.data[e].detailPlots)))].sort();
+    if (!plots.length) {
+        return "<p class=\"explore-note\">No detail figures for this collection. Run the detailedPlots"
+            + " subset of verifyCalibs and rebuild the report.</p>";
+    }
+    const labels = shortLabels(epochB ? [epochA, epochB] : [epochA]);
+    return `<div class="detail-grid${epochB ? " paired" : ""}">` + plots.map((plot) => {
+        const images = epochB
+            ? `<div class="detail-pair"><div><p class="panel-note">${labels[0]}</p>${detailImage(epochA, plot, det)}`
+              + `</div><div><p class="panel-note">${labels[1]}</p>${detailImage(epochB, plot, det)}</div></div>`
+            : detailImage(epochA, plot, det);
+        return `<figure class="panel"><h3>${plot.replace(/_/g, " ")}</h3>${images}</figure>`;
+    }).join("") + "</div>";
+}
+
+function renderDetector() {
+    const det = document.getElementById("detector").value;
+    const epochA = document.getElementById("epochA").value;
+    const epochB = document.getElementById("epochB").value;
+    try {
+        // Keep the address shareable; browsers refuse this for file:// pages.
+        window.history.replaceState(null, "", detectorUrl(det, epochA, epochB));
+    } catch (error) {
+        // Nothing to do: the page still works.
+    }
+    const info = CPV.geometry.detectors[det] || [det, ""];
+    document.getElementById("detector-heading").textContent =
+        `${info[0].replace("_", "-")} (${det})${info[1] ? `, ${info[1]}` : ""}`;
+    document.getElementById("failures").innerHTML = drawFailures(det, epochA, epochB);
+    document.getElementById("details").innerHTML = drawDetails(det, epochA, epochB);
+}
+
+function initDetector() {
+    const labels = CPV.epochs.map((e) => e.label).filter((label) => CPV.data[label]);
+    if (!labels.length) {
+        return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const dets = Object.entries(CPV.geometry.detectors).sort((x, y) => x[1][0].localeCompare(y[1][0]));
+    const det = params.get("det") || dets[0][0];
+    const epochA = labels.includes(params.get("a")) ? params.get("a") : labels[labels.length - 1];
+    const epochB = labels.includes(params.get("b")) ? params.get("b") : "";
+    document.getElementById("detector").innerHTML = dets.map(([id, [name]]) =>
+        option(id, `${name.replace("_", "-")} (${id})`, id === det)).join("");
+    document.getElementById("epochA").innerHTML = labels.map((l) => option(l, l, l === epochA)).join("");
+    document.getElementById("epochB").innerHTML = option("", "none", !epochB)
+        + labels.map((l) => option(l, l, l === epochB)).join("");
+    for (const id of ["detector", "epochA", "epochB"]) {
+        document.getElementById(id).addEventListener("change", renderDetector);
+    }
+    setStatus("");
+    renderDetector();
 }

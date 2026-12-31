@@ -1,0 +1,18 @@
+<p class="lede">Detail figures for one detector. Click a detector on the explore page to open it here, or
+choose one below; choose a second collection to show its figures alongside.</p>
+<div class="toolbar">
+    <div class="field narrow"><label for="detector">Detector</label><select id="detector"></select></div>
+    <div class="field"><label for="epochA">Collection A</label><select id="epochA"></select></div>
+    <div class="field"><label for="epochB">Collection B</label><select id="epochB"></select></div>
+</div>
+<p id="explore-status" class="status-line">Loading statistics&hellip;</p>
+<div id="detector-view">
+    <h3 id="detector-heading"></h3>
+    <h4>Failing amplifiers</h4>
+    <div id="failures"></div>
+    <h4>Detail figures</h4>
+    <div id="details"></div>
+</div>
+<script src="explore.js"></script>
+<script src="data/geometry.js"></script>
+<script src="data/epochs.js"></script>

@@ -146,11 +146,12 @@ def listImages(directory):
     return sorted(f.removesuffix(".png") for f in os.listdir(directory) if f.endswith(".png"))
 
 
-def writeReport(outputDir, title, detectors, preamble=""):
+def writeReport(outputDir, title, detectors, preamble="", detailDir="images"):
     """Write ``index.html`` and one page per detailed plot type.
 
-    The pages are built from the images found in ``outputDir/images``:
-    ``summary/{statistic}.png`` and ``{plotName}/{detectorName}.png``.
+    The pages are built from the images found in ``outputDir``:
+    ``images/summary/{statistic}.png`` and
+    ``{detailDir}/{plotName}/{detectorName}.png``.
 
     Parameters
     ----------
@@ -163,9 +164,14 @@ def writeReport(outputDir, title, detectors, preamble=""):
         (x0, y0, x1, y1) in mm, keyed by detector name.
     preamble : `str`, optional
         HTML placed above the summary figures on ``index.html``.
+    detailDir : `str`, optional
+        Directory of the detail figures, relative to ``outputDir``.
     """
     imageDir = os.path.join(outputDir, "images")
-    plotNames = sorted(d for d in os.listdir(imageDir) if d != "summary")
+    detailPath = os.path.join(outputDir, detailDir)
+    plotNames = sorted(d for d in os.listdir(detailPath)
+                       if d != "summary" and os.path.isdir(os.path.join(detailPath, d))) \
+        if os.path.isdir(detailPath) else []
     summaryDir = os.path.join(imageDir, "summary")
     summaryImages = [(name, f"images/summary/{name}.png") for name in listImages(summaryDir)] \
         if os.path.isdir(summaryDir) else []
@@ -185,5 +191,5 @@ def writeReport(outputDir, title, detectors, preamble=""):
 
     write("index.html", "summary", "index", preamble + summaryContent(summaryImages))
     for name in plotNames:
-        images = {det: f"images/{name}/{det}.png" for det in listImages(os.path.join(imageDir, name))}
+        images = {det: f"{detailDir}/{name}/{det}.png" for det in listImages(os.path.join(detailPath, name))}
         write(f"{name}.html", label(name), name, focalPlaneContent(images, detectors))

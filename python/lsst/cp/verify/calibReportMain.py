@@ -46,7 +46,7 @@ from lsst.daf.butler import Butler, CollectionType, DatasetNotFoundError, Missin
 from lsst.resources import ResourcePath
 
 from .calibReport import writeReport
-from .calibReportData import writeEpochData, writeEpochIndex, writeExplorer, writeGeometry
+from .calibReportData import epochDirectory, writeEpochData, writeEpochIndex, writeExplorer, writeGeometry
 from .calibSummary import KEEP_META
 from .compare import comparisonFigure, statsTableHtml, statusBadge, statusChanges
 from .plots import FOCAL_PLANE_STATS, focalPlaneExtent
@@ -56,27 +56,33 @@ log = logging.getLogger(__name__)
 PLOT_TYPES = re.compile(r"verifyCalib(FocalPlane|Detail)_(.+)")
 
 
-def copyPlots(butler, collection, camera, outputDir):
-    """Copy every verifyCalibs figure of a collection into the report.
+def copyPlots(butler, collection, kind, destination):
+    """Copy the verifyCalibs figures of one kind from a collection.
 
-    Focal-plane figures go to ``images/summary/{name}.png`` and detail
-    figures to ``images/{name}/{detectorName}.png``.
+    Parameters
+    ----------
+    butler : `lsst.daf.butler.Butler`
+        Butler to read from.
+    collection : `str`
+        verifyCalibs output collection.
+    kind : `str`
+        ``FocalPlane`` or ``Detail``.
+    destination : `callable`
+        Returns the file path for a figure, given its plot name and
+        `lsst.daf.butler.DatasetRef`.
     """
     for datasetType in butler.registry.queryDatasetTypes():
         match = PLOT_TYPES.fullmatch(datasetType.name)
-        if match is None:
+        if match is None or match.group(1) != kind:
             continue
-        kind, name = match.groups()
+        name = match.group(2)
         refs = butler.query_datasets(datasetType, collections=collection, find_first=True,
                                      explain=False, limit=None)
         for ref in refs:
-            if kind == "FocalPlane":
-                path = os.path.join(outputDir, "images", "summary", f"{name}.png")
-            else:
-                detectorName = camera[ref.dataId["detector"]].getName()
-                path = os.path.join(outputDir, "images", name, f"{detectorName}.png")
+            path = destination(name, ref)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
             ResourcePath(path).transfer_from(butler.getURI(ref), transfer="copy", overwrite=True)
-        log.info("Copied %d %s figures.", len(refs), name)
+        log.info("Copied %d %s figures from %s.", len(refs), name, collection)
 
 
 def makePublic(outputDir):
@@ -168,9 +174,14 @@ def main():
     amplifiers = [(det.getId(), amp.getName(), *focalPlaneExtent(det, amp.getBBox()))
                   for det in camera for amp in det]
     writeGeometry(output, amplifiers, {det.getId(): (det.getName(), det.getPhysicalType()) for det in camera})
+    # Detail figures go next to each collection's statistics, for
+    # detector.html and the per-plot focal-plane pages.
     summaries = []
     statsList = []
     for label, collection in runs:
+        detailDir = os.path.join(output, "data", epochDirectory(label), "detail")
+        copyPlots(butler, collection, "Detail", lambda name, ref, d=detailDir:
+                  os.path.join(d, name, f"{camera[ref.dataId['detector']].getName()}.png"))
         summary = butler.get("verifyCalibSummary", instrument=instrument, collections=collection,
                              parameters=KEEP_META)
         stats = getOptional(butler, "verifyCalibStats", instrument, collection)
@@ -178,14 +189,15 @@ def main():
         summaries.append(summary)
         statsList.append(stats)
     epochs = writeEpochIndex(output)
-    writeExplorer(output, collectionA)
-    log.info("Wrote %d epochs to %s/explore.html", len(epochs), output)
     if args.data_only:
+        writeExplorer(output, collectionA)
         makePublic(output)
+        log.info("Wrote %d epochs to %s/explore.html", len(epochs), output)
         return
 
     summaryA, statsA = summaries[0], statsList[0]
-    copyPlots(butler, collectionA, camera, output)
+    copyPlots(butler, collectionA, "FocalPlane",
+              lambda name, ref: os.path.join(summaryDir, f"{name}.png"))
 
     preamble = (f'<p class="lede">Reference collection <strong>{html.escape(labelA)}</strong>, '
                 f'verified in {html.escape(collectionA)}. The interactive explore page compares any '
@@ -214,6 +226,7 @@ def main():
 
     detectors = {det.getName(): (det.getId(), det.getPhysicalType(), focalPlaneExtent(det, det.getBBox()))
                  for det in camera}
-    writeReport(output, collectionA, detectors, preamble)
+    writeReport(output, collectionA, detectors, preamble, detailDir=f"data/{epochDirectory(labelA)}/detail")
+    writeExplorer(output, collectionA)
     makePublic(output)
-    log.info("Wrote report to %s/index.html", output)
+    log.info("Wrote report for %d epochs to %s/index.html", len(epochs), output)

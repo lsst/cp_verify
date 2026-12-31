@@ -477,6 +477,59 @@ main h3 {
     stroke-width: 4px;
 }
 
+#map rect[data-det] {
+    cursor: pointer;
+}
+
+#detector-view h3 {
+    margin-top: 8px;
+    font-size: 18px;
+}
+
+#detector-view h4 {
+    margin: 24px 0 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.detail-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
+    gap: 20px;
+}
+
+.detail-grid.paired {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.detail-grid .panel h3 {
+    margin-bottom: 10px;
+    text-transform: capitalize;
+}
+
+.detail-grid img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.detail-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+}
+
+.detail-missing {
+    padding: 40px 0;
+    color: var(--faint);
+    text-align: center;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
+}
+
 @media (max-width: 1300px) {
     .explore-grid {
         grid-template-columns: minmax(0, 1fr);

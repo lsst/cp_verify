@@ -138,6 +138,7 @@ def writeEpochData(outputDir, label, collection, summary, stats=None, thresholds
         "statistics": statistics,
         "tests": {},
         "table": [],
+        "detailPlots": _detailPlots(os.path.join(directory, "detail")),
     }
     Table({name: summary[name] for name in ["detector", "amplifier"] + scalars},
           meta={"collection": collection, "calibs": calibs}).write(
@@ -180,6 +181,15 @@ def writeEpochData(outputDir, label, collection, summary, stats=None, thresholds
     return directory
 
 
+def _detailPlots(detailDir):
+    """Return the detector names with a figure, keyed by detail plot name."""
+    if not os.path.isdir(detailDir):
+        return {}
+    return {name: sorted(f.removesuffix(".png") for f in os.listdir(os.path.join(detailDir, name))
+                         if f.endswith(".png"))
+            for name in sorted(os.listdir(detailDir)) if os.path.isdir(os.path.join(detailDir, name))}
+
+
 def writeEpochIndex(outputDir):
     """List every epoch in ``data/``, ordered by PTC calibration date.
 
@@ -206,25 +216,28 @@ def writeEpochIndex(outputDir):
 
 
 def writeExplorer(outputDir, title):
-    """Write ``explore.html``, which plots the statistics in ``data/``.
+    """Write ``explore.html`` and ``detector.html``, which plot the
+    statistics and detail figures in ``data/``.
 
     Parameters
     ----------
     outputDir : `str`
         Report directory.
     title : `str`
-        Title shown on the page.
+        Title shown on the pages.
     """
-    imageDir = os.path.join(outputDir, "images")
-    plotNames = sorted(d for d in os.listdir(imageDir) if d != "summary") if os.path.isdir(imageDir) else []
+    pages = ("index.html", "explore.html", "detector.html")
+    plotNames = sorted(f.removesuffix(".html") for f in os.listdir(outputDir)
+                       if f.endswith(".html") and f not in pages)
     with open(os.path.join(TEMPLATE_DIR, "report.html")) as f:
         template = Template(f.read())
-    with open(os.path.join(TEMPLATE_DIR, "explore.html")) as f:
-        content = f.read()
     for name in ("report.css", "explore.js"):
         shutil.copy(os.path.join(TEMPLATE_DIR, name), outputDir)
-    html = template.substitute(title=title, heading="explore", date=datetime.date.today().isoformat(),
-                               nav=navLinks(plotNames, "explore"), content=content)
-    html = bustCache(html, cacheToken())
-    with open(os.path.join(outputDir, "explore.html"), "w") as f:
-        f.write(html)
+    token = cacheToken()
+    for page, heading in [("explore.html", "explore"), ("detector.html", "detector")]:
+        with open(os.path.join(TEMPLATE_DIR, page)) as f:
+            content = f.read()
+        html = template.substitute(title=title, heading=heading, date=datetime.date.today().isoformat(),
+                                   nav=navLinks(plotNames, "explore"), content=content)
+        with open(os.path.join(outputDir, page), "w") as f:
+            f.write(bustCache(html, token))
